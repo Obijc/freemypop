@@ -54,12 +54,40 @@ adb install -r FreeMyTV.apk
 
 Sur la télé, ouvrez Free My TV, puis Écran d'accueil, puis Free My TV, et acceptez la demande de débogage. L'appli passe par l'ADB de la box elle-même.
 
+## Free TV au démarrage
+
+À la fin de sa vérification, fbxupdater ouvre Free TV avec un nom de composant écrit en dur (`net.oqee.androidtv/.MainActivity`). La box démarre donc sur Free TV, même avec un autre accueil.
+
+J'ai essayé deux façons de l'en empêcher, sans succès :
+
+- **Désactiver ce composant de Free TV.** Android 10 refuse : `Shell cannot change component state`. Sans root, on peut désactiver une appli entière, mais pas un composant précis d'une autre appli.
+- **Recompiler fbxupdater sans cette partie.** C'est une appli système privilégiée, signée par Free. Android refuse une version modifiée, et elle perdrait les droits `INSTALL_PACKAGES` et `RECOVERY`, donc justement la mise à jour du firmware qu'on veut garder.
+
+La solution retenue est dans le patch Free My TV. Au démarrage, Free My TV surveille l'écran toutes les 250 ms. Dès que fbxupdater a passé la main à Free TV, il remet l'accueil. Sur ma box, Free My TV revient 1,1 s après le lancement de Free TV, avant que celui-ci ait fini de s'afficher. On voit au plus un écran noir d'une seconde. Si on ouvre Free TV soi-même plus tard, on n'y touche pas.
+
 ## Applis
 
 - **Netflix et Prime Video** sont déjà sur la box. J'ai fait `pm clear`, puis une mise à jour par le Play Store.
 - **YouTube** : [TizenTube Cobalt](https://github.com/reisxd/TizenTubeCobalt) (`cobalt-arm.apk`). C'est l'interface YouTube TV d'origine, sans pub, avec SponsorBlock, et elle gère plusieurs comptes.
-- **CANAL+** : le Play Store refuse (« appareil non compatible »). J'ai pris la variante « Android 8.0+ » sur APKMirror. Vérifiez qu'elle est signée `CN=CANAL PLUS`, puis installez-la avec `adb install-multiple base.apk split_config.armeabi_v7a.apk split_config.xhdpi.apk split_config.fr.apk`.
+- **CANAL+** : voir la section suivante.
 - **Jellyfin** vient du Play Store.
+
+## CANAL+ : remplacer la version de Free
+
+La CANAL+ installée d'office sur le Player Pop est celle que Free distribue avec la box. Elle ne fonctionne qu'avec un abonnement CANAL+ pris chez Free : elle passe par le compte Free (le service `fr.freebox.fbx8lc.canalsubscriptionservice` et la configuration partenaire de Free). Si votre abonnement CANAL+ est pris directement chez CANAL+, ou chez un autre opérateur, elle ne vous laisse pas regarder.
+
+Il faut donc la remplacer par la CANAL+ standard, celle des autres box Android TV, qui accepte un compte CANAL+ classique. Le Play Store ne la propose pas sur le Player Pop (« Votre appareil n'est pas compatible avec cette version »). Je l'ai prise sur APKMirror :
+
+1. Prenez la variante **« Android 8.0+ »** marquée « Supports Android TV » (c'est un `.apkm`, un zip de plusieurs APK).
+2. Vérifiez la signature : `apksigner verify --print-certs base.apk` doit afficher `CN=CANAL PLUS, OU=CANAL PLUS, O=CANAL PLUS, L=PARIS`.
+3. Installez-la par-dessus la version de Free :
+   ```bash
+   adb install-multiple -r base.apk split_config.armeabi_v7a.apk split_config.xhdpi.apk split_config.fr.apk
+   ```
+
+Les deux versions portent le même nom de paquet (`com.canal.android.canal`) et la même signature CANAL+, donc Android accepte la mise à jour. Depuis le firmware v10.5.69, la version de Free est dans `/system/app` et ne peut plus être désinstallée : la version standard s'installe simplement par-dessus, comme une mise à jour. Si vous revenez un jour à la version d'usine (`pm uninstall-system-updates` ou réinitialisation), c'est la CANAL+ de Free qui revient.
+
+Attention : fbxupdater met la version de Free à jour quand elle est plus récente que celle installée (comparaison de `versionCode`). Si une nouvelle version Free dépasse la vôtre, elle remplacera la standard. Il suffit alors de réinstaller une CANAL+ standard plus récente de la même façon.
 
 ## TV OLED
 
