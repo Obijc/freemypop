@@ -16,11 +16,16 @@ A shell 'pm list packages -d' > "$S/desactives.txt"
 for n in global secure system; do A shell "settings list $n" > "$S/settings-$n.txt"; done
 echo "Sauvegarde : $S/"
 
-# 2. Applis tierces de Free : désinstallées puis remplacées par leurres
+# 2. Applis partenaires de Free. Depuis le firmware v10.5.69, elles sont dans /system/app : on les désactive.
+#    Sur un firmware plus ancien (applis dans /data), on les remplace par un leurre.
 while read -r p; do
   [ -z "$p" ] || [ "${p#\#}" != "$p" ] && continue
-  A uninstall "$p" >/dev/null 2>&1
-  echo "$p : $(A install "out/leurres/$p.apk" 2>&1 | tail -1)"
+  if A shell "ls -d /system/app/$p* 2>/dev/null" | grep -q .; then
+    A shell "cmd package install-existing $p >/dev/null 2>&1; pm disable-user --user 0 $p" | tail -1
+  else
+    A uninstall "$p" >/dev/null 2>&1
+    echo "$p : leurre $(A install "out/leurres/$p.apk" 2>&1 | tail -1)"
+  fi
 done < scripts/leurres.txt
 
 # 3. Applis système de Free livrées par fbxupdater : désactivées (un retrait les ferait revenir)

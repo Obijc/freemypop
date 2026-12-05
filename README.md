@@ -2,7 +2,7 @@
 
 Nettoyer un Freebox Player Pop en ADB, sans root, en gardant les mises à jour Free.
 
-J'ai fait ça sur ma box et je n'ai rien trouvé de complet sur le sujet, alors je mets tout ici. Testé sur un Player Pop (fbx8am) sous Android TV 10, firmware v10.5.46.
+J'ai fait ça sur ma box et je n'ai rien trouvé de complet sur le sujet, alors je mets tout ici. Testé sur un Player Pop (fbx8am) sous Android TV 10, firmwares v10.5.46 et v10.5.69.
 
 Ce projet n'a aucun lien avec Free. Rien ne touche au firmware et tout se défait (voir plus bas), mais vous modifiez votre box à vos risques.
 
@@ -21,6 +21,8 @@ Ce projet n'a aucun lien avec Free. Rien ne touche au firmware et tout se défai
 En décompilant l'APK, on voit qu'il réinstalle une appli dans deux cas seulement : elle est absente, ou son `versionCode` est plus petit que celui de la liste. Il ne vérifie jamais la signature.
 
 J'installe donc des leurres : des APK vides, avec le même nom de paquet et le `versionCode` maximal (2147483647). fbxupdater les croit à jour et passe son chemin. Plus de téléchargement, plus d'écran « Mise à jour des applications ».
+
+Depuis le firmware v10.5.69 (décembre 2026), Free met la plupart de ces applis directement dans l'image système (`/system/app`). Pour celles-là, un leurre ne s'installe plus. `nettoyer.sh` le détecte et les désactive à la place. Le résultat est le même : désactivées, elles restent « présentes » pour fbxupdater, qui ne les réinstalle pas et peut tout au plus les mettre à jour en silence.
 
 Trois des applis sont des applis système (TF1+, la tuile Disney+, `fbxstats`). Pour elles, un leurre est impossible, puisqu'Android refuse une signature différente. Je les désactive : elles restent installées et à jour, donc fbxupdater ne s'en occupe pas.
 
@@ -68,7 +70,7 @@ Mettez `screensaver=clock` dans le `config.properties` de Free My TV avant de co
 - la veille de la box 3 min plus tard ;
 - une veille forcée au bout de 4 h, même si une vidéo tourne.
 
-Pour que la télé s'éteigne avec la box, il faut activer le HDMI-CEC sur la télé (SIMPLINK chez LG, Anynet+ chez Samsung).
+Pour que la télé s'éteigne avec la box, il faut activer le HDMI-CEC sur la télé. Sur une LG récente : Paramètres, puis Tous les paramètres, puis Général, puis Appareils, puis Paramètres HDMI. Activez « SIMPLINK (HDMI-CEC) » et « Synchronisation de la mise sous tension automatique ». Chez Samsung, ça s'appelle Anynet+.
 
 ## À savoir
 
