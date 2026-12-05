@@ -1,0 +1,209 @@
+diff --git a/app/src/io/freemytv/DreamView.java b/app/src/io/freemytv/DreamView.java
+index 8d33077..17fb3f4 100644
+--- a/app/src/io/freemytv/DreamView.java
++++ b/app/src/io/freemytv/DreamView.java
+@@ -472,6 +472,10 @@ final class DreamView extends View implements Choreographer.FrameCallback, HomeD
+             dirty = true;
+             chromeDirty = true;
+         }
++        if (Config.CLOCK_SAVER) {
++            drawClockOnBlack(canvas, up);
++            return;
++        }
+         if (running) advance(up);
+         if (!glassFor.equals(clock)) buildGlass(clock);
+ 
+@@ -867,6 +871,28 @@ final class DreamView extends View implements Choreographer.FrameCallback, HomeD
+         }
+     }
+ 
++    /**
++     * OLED: screensaver=clock in config.properties. Pure black, only the clock, date and weather, dimmed, drifting
++     * slowly so no pixel stays lit in the same place. No photos, no aurora.
++     */
++    private void drawClockOnBlack(Canvas canvas, long up) {
++        canvas.drawRect(0, 0, w, h, black);
++        if (dirty) {
++            Canvas rc = content.beginRecording(w, h);
++            try {
++                drawContent(rc);
++            } finally {
++                content.endRecording();
++            }
++            dirty = false;
++        }
++        double phase = 2 * Math.PI * ((up - startedAt) / 1000f) / DRIFT_PERIOD_S;
++        content.setTranslationX((float) (40 * k * Math.sin(phase)));
++        content.setTranslationY((float) (26 * k * Math.sin(2 * phase + 0.7)));
++        content.setAlpha(0.55f);
++        content.draw(canvas);
++    }
++
+     private void drawContent(Canvas c) {
+         float cx = w / 2f;
+         float clockCap = Ui.cap(clockPaint);
+diff --git a/app/src/io/freemytv/HomeActivity.java b/app/src/io/freemytv/HomeActivity.java
+index bc907e4..e16e9a6 100644
+--- a/app/src/io/freemytv/HomeActivity.java
++++ b/app/src/io/freemytv/HomeActivity.java
+@@ -59,6 +59,7 @@ public class HomeActivity extends Activity {
+         home = new HomeView(this);
+         setContentView(home);
+         getWindow().setBackgroundDrawable(null);
++        forceLaunchOnBoot();
+         if (wantsAllApps(getIntent())) home.showAllApps();
+         else if (getIntent().getBooleanExtra(EXTRA_INPUTS, false)) home.showInputs();
+         // At power-on "Live TV" (#346): the first time the home screen comes up after a full start, in Free My TV mode.
+@@ -265,4 +266,59 @@ public class HomeActivity extends Activity {
+         return super.dispatchKeyEvent(event);
+     }
+ 
++
++    /**
++     * Stock Android TV home screens start, once per boot, the system apps that ask for it with FORCE_LAUNCH_ON_BOOT.
++     * On the Freebox Player Pop that is fbxupdater, the only way firmware (security patches) reaches the box: without
++     * this, it would never run while Free My TV is the home screen.
++     */
++    private void forceLaunchOnBoot() {
++        int boot = android.provider.Settings.Global.getInt(getContentResolver(), android.provider.Settings.Global.BOOT_COUNT, -1);
++        android.content.SharedPreferences p = getSharedPreferences("boot", MODE_PRIVATE);
++        if (boot < 0 || p.getInt("forcedLaunch", -1) == boot) return;
++        p.edit().putInt("forcedLaunch", boot).apply();
++        Intent want = new Intent("com.android.tv.action.FORCE_LAUNCH_ON_BOOT");
++        for (android.content.pm.ResolveInfo r : getPackageManager().queryIntentActivities(want, 0)) {
++            if ((r.activityInfo.applicationInfo.flags & android.content.pm.ApplicationInfo.FLAG_SYSTEM) == 0) continue;
++            try {
++                startActivity(new Intent(want).setClassName(r.activityInfo.packageName, r.activityInfo.name)
++                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
++                AppLog.w("force launch on boot: " + r.activityInfo.packageName);
++                if ("fr.freebox.fbx8lc.fbxupdater".equals(r.activityInfo.packageName)) comeBackAfterFreeUpdater();
++            } catch (RuntimeException e) {
++                AppLog.w("force launch on boot failed for " + r.activityInfo.packageName + ": " + e);
++            }
++        }
++    }
++
++    /**
++     * fbxupdater ends by opening Free TV (net.oqee.androidtv). Watch the screen through the TV's own ADB and, when
++     * Free TV comes up right after the updater, bring Free My TV back. Free TV opened by hand later is left alone.
++     */
++    private void comeBackAfterFreeUpdater() {
++        final android.content.Context app = getApplicationContext();
++        new Thread(() -> {
++            long start = android.os.SystemClock.uptimeMillis(), seenAt = -1;
++            try (Adb adb = Adb.connect(app, 10_000, null)) {
++                while (android.os.SystemClock.uptimeMillis() - start < 10 * 60_000) {
++                    String top = adb.shell("dumpsys activity activities | grep -m1 mResumedActivity");
++                    long now = android.os.SystemClock.uptimeMillis();
++                    if (top.contains("fr.freebox.fbx8lc.fbxupdater")) {
++                        seenAt = now;
++                    } else if (top.contains("net.oqee.androidtv")) {
++                        if (seenAt >= 0 ? now - seenAt < 60_000 : now - start < 90_000) {
++                            adb.shell("am start -a android.intent.action.MAIN -c android.intent.category.HOME");
++                            AppLog.w("back to Free My TV after fbxupdater");
++                        }
++                        return;
++                    } else if (seenAt >= 0 && now - seenAt > 60_000) {
++                        return;
++                    }
++                    Thread.sleep(1500);
++                }
++            } catch (Exception e) {
++                AppLog.w("watching fbxupdater failed: " + e);
++            }
++        }, "free-updater-watch").start();
++    }
+ }
+diff --git a/app/src/io/freemytv/HomeApps.java b/app/src/io/freemytv/HomeApps.java
+index e16c830..d1c41f6 100644
+--- a/app/src/io/freemytv/HomeApps.java
++++ b/app/src/io/freemytv/HomeApps.java
+@@ -108,12 +108,16 @@ final class HomeApps {
+      * art's colors as they are. Last, a visual size tweak for the logo. Edit freely.
+      */
+     private static final String[][] SHELF = {
++        {"freetv", "Free TV", "net.oqee.androidtv", "CD1E25", "", "1"},                // Freebox: live TV
+         {"netflix", "Netflix", "com.netflix.ninja", "E50914", "", "1"},
+         {"youtube", "YouTube", "com.google.android.youtube.tv", "FF0033", "play", "1"},
+         {"youtube", "YouTube", "com.amazon.firetv.youtube", "FF0033", "play", "1"},
++        {"youtube", "YouTube", "io.gh.reisxd.tizentube.cobalt", "FF0033", "play", "1"},   // TizenTube: no ads, SponsorBlock
+         {"prime", "Prime Video", "com.amazon.amazonvideo.livingroom", "1A98FF", "tint", "0.96"},
+         {"prime", "Prime Video", "com.amazon.firebat", "1A98FF", "tint", "0.96"},
+         {"prime", "Prime Video", "com.amazon.avod", "1A98FF", "tint", "0.96"},
++        {"canal", "CANAL+", "com.canal.android.canal", "FFFFFF", "", "1"},
++        {"jellyfin", "Jellyfin", "org.jellyfin.androidtv", "AA5CC3", "", "1"},
+         {"disney", "Disney+", "com.disney.disneyplus", "1838C8", "", "1"},
+         {"max", "Max", "com.wbd.stream", "6C3BE0", "", "1.32"},
+         {"max", "HBO Max", "com.hbo.hbonow", "6C3BE0", "", "1.32"},
+@@ -171,7 +175,7 @@ final class HomeApps {
+ 
+     /** Live TV apps of some brands (the antenna's channels open through the standard Android request first). */
+     static final String[] LIVE_TV_APPS = {"com.tcl.tv", "com.google.android.tv", "com.mediatek.wwtv.tvcenter", "com.sony.dtv.tvx",
+-            "com.smartdevice.livetv", "com.mediatek.tv.oneworld.tvcenter", "com.amazon.tv.livetv", "com.amazon.mediatek.livetv"};
++            "com.smartdevice.livetv", "com.mediatek.tv.oneworld.tvcenter", "com.amazon.tv.livetv", "com.amazon.mediatek.livetv", "net.oqee.androidtv"};
+     /** Kept out of "All Apps" (only hidden, still installed). Add the ones your TV shows that you never use. */
+     private static final Set<String> HIDDEN = new HashSet<>(java.util.Arrays.asList(
+             "com.google.android.play.games",        // Google Play Games
+diff --git a/app/src/io/freemytv/HomeMode.java b/app/src/io/freemytv/HomeMode.java
+index c6c822f..d2e0ce8 100644
+--- a/app/src/io/freemytv/HomeMode.java
++++ b/app/src/io/freemytv/HomeMode.java
+@@ -180,6 +180,12 @@ final class HomeMode {
+         // Xiaomi
+         "com.miui.tv.analytics", "com.xiaomi.statistic",                              // telemetry
+         "com.mitv.tvhome.mitvplus", "com.xm.webcontent",                              // Mi TV+ promo channels, promo web content
++        // Freebox Player Pop: partner apps fbxupdater would put back, Free's telemetry, YouTube with ads
++        "com.apple.atve.androidtv.appletv", "com.cbs.ca", "com.disney.disneyplus",    // Apple TV, Paramount+, Disney+
++        "com.wbd.stream", "fr.francetv.pluzz", "fr.francetv.zouzous",                 // HBO Max, france.tv, Zouzous
++        "fr.m6.m6replay.free", "fr.tf1.mytf1.free", "com.nextinteractive.rmcbfmplay.tv.free", // M6+, TF1+, RMC BFM Play
++        "fr.free.aktu", "fr.freebox.disneypluslauncher", "fr.freebox.fbxstats",       // L'Aktu, Disney+ tile, telemetry
++        "com.google.android.youtube.tv",                                              // YouTube with ads
+         // Skyworth (VEON and other badges; MediaTek)
+         "com.smartdevice.epopplayer", "com.coocaa.demonow.lightining",               // store demos (start on screen on)
+         "com.smartdevice.recommendation",                                             // Coolita promo channels
+@@ -245,6 +251,14 @@ final class HomeMode {
+         "com.mitv.tvlock", "com.xiaomi.mitv.updateservice", "com.xiaomi.android.tvsetup.partnercustomizer",
+         "com.mitv.overseaservice", "com.xiaomi.mitv.tvmanager", "com.xiaomi.wfdsinkhelperservice",
+         "com.mitv.milinkservice", "com.xiaomi.mitv.smartshare", "android.autoinstalls.config.xiaomi.amelie",
++        // Freebox Player Pop: live TV (Free TV), firmware and app updater, subscriptions billed by Free, remote, TNT,
++        // Amlogic picture and sound; tvrecommendations serves com.android.tv.notifications, which Free's home needs
++        "net.oqee.androidtv", "fr.freebox.fbx8lc.fbxupdater", "fr.freebox.fbxservices", "fr.freebox.fbx8am.externalauth",
++        "fr.freebox.fbx8lc.canalsubscriptionservice", "fr.freebox.fbx8lc.fbxcustomization", "fr.freebox.bleirlearner",
++        "fr.freebox.fbxinfo", "fr.freebox.fbx8lc.fbxdiags", "com.nes.blerc", "com.nes.tvglobalkeyhandler",
++        "com.nes.remoteota.one", "com.nes.remoteota.three", "com.nes.freeboxburnkey", "com.nes.dtvkitdatabackup",
++        "org.dtvkit.inputsource", "com.droidlogic", "com.droidlogic.tvinput", "com.droidlogic.tv.settings",
++        "com.droidlogic.dvbaudioservice", "com.amlogic.multimediaplayer", "com.google.android.tvrecommendations",
+         "com.xiaomi.mitv.tvplayer",
+         // Skyworth (MediaTek): live TV, remote pairing and keys, setup, service menu, casting, OLED care, boot
+         "com.smartdevice.livetv", "com.smartdevice.livetv.overlay_SANLUX", "com.smartdevice.bleconnectservice",
+diff --git a/build.sh b/build.sh
+index f2745d1..881ffad 100755
+--- a/build.sh
++++ b/build.sh
+@@ -58,6 +58,7 @@ else
+ fi
+ ASSIST=false; [ "$(prop disable_assistant false)" = "true" ] && ASSIST=true
+ CRYPTO=false; [ "$(prop show_crypto true)" = "true" ] && CRYPTO=true
++CLOCKSAVER=false; [ "$(prop screensaver photos)" = "clock" ] && CLOCKSAVER=true
+ ANIMATION=false; [ "$(prop hide_animation false)" = "true" ] && ANIMATION=true
+ SAVER=true; [ "$(prop screensaver true)" = "false" ] && SAVER=false
+ STREMIO=false; [ "$(prop open_in_stremio false)" = "true" ] && STREMIO=true
+@@ -124,6 +125,7 @@ final class Config {
+     private Config() {}
+ 
+     static final String TMDB_KEY = "$(prop tmdb_key '')";
++    static final boolean CLOCK_SAVER = $CLOCKSAVER;
+     static final String WATCHMODE_KEY = "$(prop watchmode_key '')";
+     static final String PLEX_URL = "$(prop plex_url '')";
+     static final String PLEX_TOKEN = "$(prop plex_token '')";
+diff --git a/config.example.properties b/config.example.properties
+index 628beb0..db49937 100644
+--- a/config.example.properties
++++ b/config.example.properties
+@@ -151,3 +151,6 @@ cec_wake=
+ # HDMI-CEC when it opens an HDMI input (also when you had muted it yourself) and for a minute after, each time the TV
+ # mutes it.
+ cec_unmute=false
++
++# OLED: clock = the screensaver is only the clock on black, photos = the picks in full screen
++screensaver=photos

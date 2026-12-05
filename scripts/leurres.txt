@@ -1,0 +1,9 @@
+# Applis tierces que fbxupdater installe (release.json, décembre 2026)
+com.apple.atve.androidtv.appletv
+com.cbs.ca
+com.disney.disneyplus
+com.nextinteractive.rmcbfmplay.tv.free
+com.wbd.stream
+fr.francetv.pluzz
+fr.free.aktu
+fr.m6.m6replay.free

@@ -1,0 +1,6 @@
+out/
+sauvegarde-*/
+*.apk
+*.apkm
+*.keystore
+*.idsig
