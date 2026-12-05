@@ -177,10 +177,10 @@ index c6c822f..d2e0ce8 100644
          // Skyworth (MediaTek): live TV, remote pairing and keys, setup, service menu, casting, OLED care, boot
          "com.smartdevice.livetv", "com.smartdevice.livetv.overlay_SANLUX", "com.smartdevice.bleconnectservice",
 diff --git a/app/src/io/freemytv/HomeView.java b/app/src/io/freemytv/HomeView.java
-index c0f5f05..467b29a 100644
+index c0f5f05..4bfe99a 100644
 --- a/app/src/io/freemytv/HomeView.java
 +++ b/app/src/io/freemytv/HomeView.java
-@@ -262,6 +262,19 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
+@@ -262,6 +262,37 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
          TILE_STYLE.put("max", new int[] {0xFF5C30E8, 0xFF221684, 0});
          TILE_STYLE.put("appletv", new int[] {0xFF1C1C1E, 0xFF000000, 0});
      }
@@ -195,25 +195,48 @@ index c0f5f05..467b29a 100644
 +        LIGHT_INK.put("disney", 0xFF173584);
 +        LIGHT_INK.put("max", 0xFF5C30E8);
 +    }
-+    private LinearGradient lightTile;
++    /** tiles=light: the brand color that tints each light tile (a pastel of it). */
++    private static final Map<String, Integer> LIGHT_TINT = new HashMap<>();
++    static {
++        LIGHT_TINT.put("netflix", 0xFFE50914);
++        LIGHT_TINT.put("youtube", 0xFFFF0033);
++        LIGHT_TINT.put("prime", 0xFF1A98FF);
++        LIGHT_TINT.put("freetv", 0xFFCD1E25);
++        LIGHT_TINT.put("jellyfin", 0xFF8E4FB8);
++        LIGHT_TINT.put("canal", 0xFF8A7A66);
++        LIGHT_TINT.put("disney", 0xFF173584);
++        LIGHT_TINT.put("max", 0xFF5C30E8);
++    }
++    private LinearGradient[] lightTiles = new LinearGradient[0];
 +    private float lightTileH;
++
++    private static int pastel(int color, float amount) {
++        int r = (color >> 16) & 0xFF, g = (color >> 8) & 0xFF, b = color & 0xFF;
++        return 0xFF000000 | (Math.round(255 + (r - 255) * amount) << 16) | (Math.round(255 + (g - 255) * amount) << 8)
++                | Math.round(255 + (b - 255) * amount);
++    }
      private final android.graphics.PorterDuffColorFilter whiteLogo =
              new android.graphics.PorterDuffColorFilter(0xFFFFFFFF, android.graphics.PorterDuff.Mode.SRC_IN);
      private final RectF platterRect = new RectF();
-@@ -2060,6 +2073,27 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
+@@ -2060,6 +2091,32 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
          shadowDeep.setColor(Ui.alpha(0xFF000000, tone(0.14f, 0.3f) + tone(0.18f, 0.3f) * fc + 0.14f * Ui.clamp(l)));
          shadows.draw(c, tmp, r0, DEEP_BLUR * k, shadowDeep);
          c.restore();
 +        if (Config.LIGHT_TILES && it.logo != null) {
-+            if (lightTile == null || lightTileH != bh) {
-+                lightTile = new LinearGradient(0, -bh / 2, 0, bh / 2, 0xFFFAFAFC, 0xFFE2E2E7, Shader.TileMode.CLAMP);
++            if (lightTiles.length != shelf.size() || lightTileH != bh) {
++                lightTiles = new LinearGradient[shelf.size()];
 +                lightTileH = bh;
++            }
++            if (lightTiles[i] == null) {
++                Integer tint = LIGHT_TINT.get(it.key);
++                int t = tint == null ? 0xFF8E8E93 : tint;
++                lightTiles[i] = new LinearGradient(0, -bh / 2, 0, bh / 2, pastel(t, 0.13f), pastel(t, 0.27f), Shader.TileMode.CLAMP);
 +            }
 +            c.save();
 +            c.translate(cx, cy);
 +            c.scale(s, s);
 +            tmp.set(-bw / 2, -bh / 2, bw / 2, bh / 2);
-+            tileFill.setShader(lightTile);
++            tileFill.setShader(lightTiles[i]);
 +            tileFill.setAlpha(255);
 +            c.drawRoundRect(tmp, r0, r0, tileFill);
 +            tileFill.setShader(null);
@@ -228,7 +251,7 @@ index c0f5f05..467b29a 100644
          int[] style = TILE_STYLE.get(it.key);
          if (it.logo != null && style != null) {
              if (tileShaders.length != shelf.size() || tileShaderH != bh) {
-@@ -2137,6 +2171,14 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
+@@ -2137,6 +2194,14 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
       * rest it is drawn pixel for pixel, without resampling (on a 720p UI, shrinking at draw time made it look jagged).
       */
      private void drawLogo(Canvas c, HomeApps.Item it, RectF box, float s, int mode) {
@@ -243,7 +266,7 @@ index c0f5f05..467b29a 100644
          boolean rest = s < 1 + FOCUS_GROW / 2;
          Bitmap logo = crispLogo(it, mode == 2 && it.logoDark != null, rest);
          if (logo == null) return;
-@@ -2148,7 +2190,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
+@@ -2148,7 +2213,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
              top = Math.round(top);
          }
          tmp.set(left, top, left + dw, top + dh);
@@ -252,6 +275,18 @@ index c0f5f05..467b29a 100644
          c.drawBitmap(logo, null, tmp, bitmapPaint);
          bitmapPaint.setColorFilter(null);
      }
+@@ -4005,6 +4070,11 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
+             tileShaders[i] = tileShaders[j];
+             tileShaders[j] = g;
+         }
++        if (lightTiles.length == shelf.size()) {
++            LinearGradient g = lightTiles[i];
++            lightTiles[i] = lightTiles[j];
++            lightTiles[j] = g;
++        }
+         shelfIndex = liftIndex = j;
+         reorderAnim = true;
+         wake();
 diff --git a/build.sh b/build.sh
 index f2745d1..92940a2 100755
 --- a/build.sh

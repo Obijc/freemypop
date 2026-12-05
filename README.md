@@ -12,7 +12,7 @@ Ce projet n'a aucun lien avec Free. Rien ne touche au firmware et tout se défai
 
 ![Accueil Oqee d'origine](docs/images/avant-accueil-oqee.jpg)
 
-**Après** : Free My TV en mode sombre, avec mes applis seulement, sur des tuiles claires, et des recommandations tirées de mon serveur Jellyfin.
+**Après** : Free My TV en mode sombre, avec mes applis seulement, sur des tuiles pastel aux couleurs de chaque appli, et des recommandations tirées de mon serveur Jellyfin.
 
 ![Accueil Free My TV](docs/images/apres-accueil-freemytv.jpg)
 
@@ -66,7 +66,7 @@ git apply ../freemypop/patches/freemytv-freebox.patch
 adb install -r FreeMyTV.apk
 ```
 
-Dans `config.properties`, j'utilise `language=fr`, `theme=dark` (toujours sombre au lieu de suivre le coucher du soleil), `tiles=light` (tuiles claires, logo dans la couleur de la marque) et `screensaver=clock` (voir TV OLED).
+Dans `config.properties`, j'utilise `language=fr`, `theme=dark` (toujours sombre au lieu de suivre le coucher du soleil), `tiles=light` (tuiles pastel teintées de la couleur de chaque marque, logo en couleur pleine) et `screensaver=clock` (voir TV OLED).
 
 Sur la télé, ouvrez Free My TV, puis Écran d'accueil, puis Free My TV, et acceptez la demande de débogage. L'appli passe par l'ADB de la box elle-même.
 
