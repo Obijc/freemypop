@@ -1,3 +1,23 @@
+diff --git a/app/src/io/freemytv/App.java b/app/src/io/freemytv/App.java
+index 84e8000..37c139b 100644
+--- a/app/src/io/freemytv/App.java
++++ b/app/src/io/freemytv/App.java
+@@ -11,6 +11,15 @@ public class App extends Application {
+         Prefs.init(this);
+         Place.init(this);
+         fireHome();
++        // Freebox Player Pop: bring Free My TV back after fbxupdater at every wake-up (in the home screen's process)
++        if (android.os.Build.VERSION.SDK_INT >= 28 && getProcessName().endsWith(":home")) {
++            try {
++                getPackageManager().getPackageInfo(FreeboxPower.UPDATER, 0);
++                FreeboxPower.registerWakeWatch(this);
++            } catch (PackageManager.NameNotFoundException notAFreebox) {
++                // not a Freebox
++            }
++        }
+     }
+ 
+     /**
 diff --git a/app/src/io/freemytv/DreamView.java b/app/src/io/freemytv/DreamView.java
 index 8d33077..17fb3f4 100644
 --- a/app/src/io/freemytv/DreamView.java
@@ -42,8 +62,100 @@ index 8d33077..17fb3f4 100644
      private void drawContent(Canvas c) {
          float cx = w / 2f;
          float clockCap = Ui.cap(clockPaint);
+diff --git a/app/src/io/freemytv/FreeboxPower.java b/app/src/io/freemytv/FreeboxPower.java
+new file mode 100644
+index 0000000..503f993
+--- /dev/null
++++ b/app/src/io/freemytv/FreeboxPower.java
+@@ -0,0 +1,86 @@
++package io.freemytv;
++
++import android.content.BroadcastReceiver;
++import android.content.Context;
++import android.content.Intent;
++import android.content.IntentFilter;
++import android.os.SystemClock;
++
++import java.util.concurrent.atomic.AtomicBoolean;
++
++/**
++ * Freebox Player Pop: what happens around standby, through the TV's own ADB (Adb, 127.0.0.1:5555).
++ *
++ * - fbxupdater runs at boot and at every wake-up (com.google.android.tvrecommendations starts it with
++ *   FORCE_LAUNCH_ON_BOOT) and always ends by opening Free TV. Right after it, Free My TV comes back.
++ * - The box only wakes up with its remote when it went to standby through the power key: a standby started by
++ *   Android's sleep timeout doesn't arm the remote, and the box then needs to be unplugged. So the sleep timeout is
++ *   off (sleep_timeout -1) and the screensaver presses the power key itself after Config.SLEEP_AFTER_SAVER_MIN.
++ */
++final class FreeboxPower {
++    private FreeboxPower() {}
++
++    static final String UPDATER = "fr.freebox.fbx8lc.fbxupdater";
++    static final String FREE_TV = "net.oqee.androidtv";
++    private static final AtomicBoolean watching = new AtomicBoolean();
++    private static boolean registered;
++
++    /** Watch every wake-up (call once per process; the screen-on broadcast only reaches registered receivers). */
++    static synchronized void registerWakeWatch(Context c) {
++        if (registered) return;
++        registered = true;
++        c.getApplicationContext().registerReceiver(new BroadcastReceiver() {
++            @Override public void onReceive(Context context, Intent intent) {
++                comeBackAfterUpdater(context);
++            }
++        }, new IntentFilter(Intent.ACTION_SCREEN_ON));
++    }
++
++    /**
++     * For a few minutes, watch the screen: when Free TV comes up less than a minute after fbxupdater was seen, bring
++     * Free My TV back. Free TV opened by hand (without fbxupdater just before) is left alone.
++     */
++    static void comeBackAfterUpdater(Context c) {
++        if (!watching.compareAndSet(false, true)) return;
++        final Context app = c.getApplicationContext();
++        new Thread(() -> {
++            long start = SystemClock.uptimeMillis(), seenAt = -1;
++            try (Adb adb = Adb.connect(app, 10_000, null)) {
++                while (SystemClock.uptimeMillis() - start < 5 * 60_000) {
++                    String top = adb.shell("dumpsys activity activities | grep -m1 mResumedActivity");
++                    long now = SystemClock.uptimeMillis();
++                    if (top.contains(UPDATER)) {
++                        seenAt = now;
++                    } else if (seenAt >= 0 && now - seenAt < 60_000 && top.contains(FREE_TV)) {
++                        adb.shell("am start -a android.intent.action.MAIN -c android.intent.category.HOME");
++                        AppLog.w("back to Free My TV after fbxupdater");
++                        return;
++                    } else if (seenAt >= 0 && now - seenAt > 60_000) {
++                        return;
++                    }
++                    Thread.sleep(250);
++                }
++            } catch (Exception e) {
++                AppLog.w("watching fbxupdater failed: " + e);
++            } finally {
++                watching.set(false);
++            }
++        }, "free-updater-watch").start();
++    }
++
++    /** Standby the way the remote's power key does it, so the remote can wake the box up again. */
++    static void standby(Context c) {
++        final Context app = c.getApplicationContext();
++        new Thread(() -> {
++            try (Adb adb = Adb.connect(app, 10_000, null)) {
++                String state = adb.shell("dumpsys power | grep -m1 mWakefulness=");
++                if (state.contains("Awake") || state.contains("Dreaming")) {
++                    adb.shell("input keyevent KEYCODE_POWER");
++                    AppLog.w("standby after the screensaver");
++                }
++            } catch (Exception e) {
++                AppLog.w("standby failed: " + e);
++            }
++        }, "freebox-standby").start();
++    }
++}
 diff --git a/app/src/io/freemytv/HomeActivity.java b/app/src/io/freemytv/HomeActivity.java
-index bc907e4..60fd366 100644
+index bc907e4..bd4531f 100644
 --- a/app/src/io/freemytv/HomeActivity.java
 +++ b/app/src/io/freemytv/HomeActivity.java
 @@ -59,6 +59,7 @@ public class HomeActivity extends Activity {
@@ -54,7 +166,7 @@ index bc907e4..60fd366 100644
          if (wantsAllApps(getIntent())) home.showAllApps();
          else if (getIntent().getBooleanExtra(EXTRA_INPUTS, false)) home.showInputs();
          // At power-on "Live TV" (#346): the first time the home screen comes up after a full start, in Free My TV mode.
-@@ -265,4 +266,59 @@ public class HomeActivity extends Activity {
+@@ -265,4 +266,29 @@ public class HomeActivity extends Activity {
          return super.dispatchKeyEvent(event);
      }
  
@@ -62,7 +174,8 @@ index bc907e4..60fd366 100644
 +    /**
 +     * Stock Android TV home screens start, once per boot, the system apps that ask for it with FORCE_LAUNCH_ON_BOOT.
 +     * On the Freebox Player Pop that is fbxupdater, the only way firmware (security patches) reaches the box: without
-+     * this, it would never run while Free My TV is the home screen.
++     * this, it would never run while Free My TV is the home screen. It ends by opening Free TV: FreeboxPower brings
++     * Free My TV back.
 +     */
 +    private void forceLaunchOnBoot() {
 +        int boot = android.provider.Settings.Global.getInt(getContentResolver(), android.provider.Settings.Global.BOOT_COUNT, -1);
@@ -76,42 +189,11 @@ index bc907e4..60fd366 100644
 +                startActivity(new Intent(want).setClassName(r.activityInfo.packageName, r.activityInfo.name)
 +                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
 +                AppLog.w("force launch on boot: " + r.activityInfo.packageName);
-+                if ("fr.freebox.fbx8lc.fbxupdater".equals(r.activityInfo.packageName)) comeBackAfterFreeUpdater();
++                if (FreeboxPower.UPDATER.equals(r.activityInfo.packageName)) FreeboxPower.comeBackAfterUpdater(this);
 +            } catch (RuntimeException e) {
 +                AppLog.w("force launch on boot failed for " + r.activityInfo.packageName + ": " + e);
 +            }
 +        }
-+    }
-+
-+    /**
-+     * fbxupdater ends by opening Free TV (net.oqee.androidtv). Watch the screen through the TV's own ADB and, when
-+     * Free TV comes up right after the updater, bring Free My TV back. Free TV opened by hand later is left alone.
-+     */
-+    private void comeBackAfterFreeUpdater() {
-+        final android.content.Context app = getApplicationContext();
-+        new Thread(() -> {
-+            long start = android.os.SystemClock.uptimeMillis(), seenAt = -1;
-+            try (Adb adb = Adb.connect(app, 10_000, null)) {
-+                while (android.os.SystemClock.uptimeMillis() - start < 10 * 60_000) {
-+                    String top = adb.shell("dumpsys activity activities | grep -m1 mResumedActivity");
-+                    long now = android.os.SystemClock.uptimeMillis();
-+                    if (top.contains("fr.freebox.fbx8lc.fbxupdater")) {
-+                        seenAt = now;
-+                    } else if (top.contains("net.oqee.androidtv")) {
-+                        if (seenAt >= 0 ? now - seenAt < 60_000 : now - start < 90_000) {
-+                            adb.shell("am start -a android.intent.action.MAIN -c android.intent.category.HOME");
-+                            AppLog.w("back to Free My TV after fbxupdater");
-+                        }
-+                        return;
-+                    } else if (seenAt >= 0 && now - seenAt > 60_000) {
-+                        return;
-+                    }
-+                    Thread.sleep(250);
-+                }
-+            } catch (Exception e) {
-+                AppLog.w("watching fbxupdater failed: " + e);
-+            }
-+        }, "free-updater-watch").start();
 +    }
  }
 diff --git a/app/src/io/freemytv/HomeApps.java b/app/src/io/freemytv/HomeApps.java
@@ -287,8 +369,40 @@ index c0f5f05..4bfe99a 100644
          shelfIndex = liftIndex = j;
          reorderAnim = true;
          wake();
+diff --git a/app/src/io/freemytv/Screensaver.java b/app/src/io/freemytv/Screensaver.java
+index 5b6a6e3..a50397f 100644
+--- a/app/src/io/freemytv/Screensaver.java
++++ b/app/src/io/freemytv/Screensaver.java
+@@ -11,6 +11,9 @@ import android.view.KeyEvent;
+  */
+ public class Screensaver extends DreamService {
+     private DreamView view;
++    /** sleep_after_saver (minutes): then the box goes to standby the way its remote does (FreeboxPower). */
++    private final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
++    private final Runnable standby = () -> FreeboxPower.standby(this);
+ 
+     @Override public void onAttachedToWindow() {
+         super.onAttachedToWindow();
+@@ -41,14 +44,17 @@ public class Screensaver extends DreamService {
+     @Override public void onDreamingStarted() {
+         super.onDreamingStarted();
+         if (view != null) view.start();
++        if (Config.SLEEP_AFTER_SAVER_MIN > 0) handler.postDelayed(standby, Config.SLEEP_AFTER_SAVER_MIN * 60_000L);
+     }
+ 
+     @Override public void onDreamingStopped() {
++        handler.removeCallbacks(standby);
+         if (view != null) view.stop();
+         super.onDreamingStopped();
+     }
+ 
+     @Override public void onDetachedFromWindow() {
++        handler.removeCallbacks(standby);
+         if (view != null) view.stop();
+         super.onDetachedFromWindow();
+     }
 diff --git a/build.sh b/build.sh
-index f2745d1..92940a2 100755
+index f2745d1..5b7febd 100755
 --- a/build.sh
 +++ b/build.sh
 @@ -58,6 +58,8 @@ else
@@ -300,20 +414,21 @@ index f2745d1..92940a2 100755
  ANIMATION=false; [ "$(prop hide_animation false)" = "true" ] && ANIMATION=true
  SAVER=true; [ "$(prop screensaver true)" = "false" ] && SAVER=false
  STREMIO=false; [ "$(prop open_in_stremio false)" = "true" ] && STREMIO=true
-@@ -124,6 +126,8 @@ final class Config {
+@@ -124,6 +126,9 @@ final class Config {
      private Config() {}
  
      static final String TMDB_KEY = "$(prop tmdb_key '')";
 +    static final boolean CLOCK_SAVER = $CLOCKSAVER;
 +    static final boolean LIGHT_TILES = $LIGHTTILES;
++    static final int SLEEP_AFTER_SAVER_MIN = $(number sleep_after_saver 0);
      static final String WATCHMODE_KEY = "$(prop watchmode_key '')";
      static final String PLEX_URL = "$(prop plex_url '')";
      static final String PLEX_TOKEN = "$(prop plex_token '')";
 diff --git a/config.example.properties b/config.example.properties
-index 628beb0..db9649b 100644
+index 628beb0..ed128a4 100644
 --- a/config.example.properties
 +++ b/config.example.properties
-@@ -151,3 +151,8 @@ cec_wake=
+@@ -151,3 +151,10 @@ cec_wake=
  # HDMI-CEC when it opens an HDMI input (also when you had muted it yourself) and for a minute after, each time the TV
  # mutes it.
  cec_unmute=false
@@ -322,3 +437,5 @@ index 628beb0..db9649b 100644
 +screensaver=photos
 +# Shelf tiles: brand (each app in its brand colors) or light (light tile, logo in its brand color)
 +tiles=brand
++# Freebox Player Pop: standby (like the power key) N minutes after the screensaver starts, 0 = never
++sleep_after_saver=0

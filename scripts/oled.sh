@@ -1,15 +1,17 @@
 #!/usr/bin/env bash
 # Protection d'une TV OLED branchée sur le Player Pop. Usage : ./scripts/oled.sh <IP_DE_LA_BOX>
 # Horloge sur fond noir après 1 min sans télécommande, puis veille de la box 3 min plus tard (la TV s'éteint par
-# HDMI-CEC si SIMPLINK / Anynet+ / Bravia Sync est actif sur la TV). Veille forcée après 4 h, même si une vidéo tourne.
-# L'horloge sur fond noir vient de Free My TV compilé avec screensaver=clock (patch de ce dépôt).
+# HDMI-CEC si SIMPLINK / Anynet+ / Bravia Sync est actif sur la TV).
+# La veille automatique d'Android est coupée : sur le Player Pop, la télécommande ne réveille plus la box quand c'est
+# Android qui l'a endormie. C'est Free My TV (patch de ce dépôt, screensaver=clock et sleep_after_saver=3) qui la met
+# en veille comme le bouton marche.
 set -euo pipefail
 IP="${1:?usage: $0 <IP_DE_LA_BOX>}"
 adb connect "$IP:5555" >/dev/null
 adb -s "$IP:5555" shell '
 settings put system screen_off_timeout 60000
-settings put secure sleep_timeout 240000
-settings put secure attentive_timeout 14400000
+settings put secure sleep_timeout -1
+settings put secure attentive_timeout -1
 settings put global hdmi_control_enabled 1
 settings put global hdmi_control_auto_device_off_enabled 1
 settings put global hdmi_control_auto_wakeup_enabled 1

@@ -66,7 +66,7 @@ git apply ../freemypop/patches/freemytv-freebox.patch
 adb install -r FreeMyTV.apk
 ```
 
-Dans `config.properties`, j'utilise `language=fr`, `theme=dark` (toujours sombre au lieu de suivre le coucher du soleil), `tiles=light` (tuiles pastel teintées de la couleur de chaque marque, logo en couleur pleine) et `screensaver=clock` (voir TV OLED).
+Dans `config.properties`, j'utilise `language=fr`, `theme=dark` (toujours sombre au lieu de suivre le coucher du soleil), `tiles=light` (tuiles pastel teintées de la couleur de chaque marque, logo en couleur pleine) et `screensaver=clock` et `sleep_after_saver=3` (voir TV OLED).
 
 Sur la télé, ouvrez Free My TV, puis Écran d'accueil, puis Free My TV, et acceptez la demande de débogage. L'appli passe par l'ADB de la box elle-même.
 
@@ -79,7 +79,9 @@ J'ai essayé deux façons de l'en empêcher, sans succès :
 - **Désactiver ce composant de Free TV.** Android 10 refuse : `Shell cannot change component state`. Sans root, on peut désactiver une appli entière, mais pas un composant précis d'une autre appli.
 - **Recompiler fbxupdater sans cette partie.** C'est une appli système privilégiée, signée par Free. Android refuse une version modifiée, et elle perdrait les droits `INSTALL_PACKAGES` et `RECOVERY`, donc justement la mise à jour du firmware qu'on veut garder.
 
-La solution retenue est dans le patch Free My TV. Au démarrage, Free My TV surveille l'écran toutes les 250 ms. Dès que fbxupdater a passé la main à Free TV, il remet l'accueil. Sur ma box, Free My TV revient 1,1 s après le lancement de Free TV, avant que celui-ci ait fini de s'afficher. On voit au plus un écran noir d'une seconde. Si on ouvre Free TV soi-même plus tard, on n'y touche pas.
+Ça arrive aussi à chaque réveil : `com.google.android.tvrecommendations` relance fbxupdater dès que la box se rallume, ce qui est plutôt bien, puisque le firmware est ainsi vérifié souvent.
+
+La solution retenue est dans le patch Free My TV. Au démarrage et à chaque réveil, Free My TV surveille l'écran toutes les 250 ms. Dès que fbxupdater a passé la main à Free TV, il remet l'accueil. Sur ma box, Free My TV revient 1,1 s après le lancement de Free TV, avant que celui-ci ait fini de s'afficher. On voit au plus un écran noir d'une seconde. Si on ouvre Free TV soi-même plus tard, on n'y touche pas.
 
 ## Applis
 
@@ -109,10 +111,11 @@ Attention : fbxupdater met la version de Free à jour quand elle est plus récen
 
 Mettez `screensaver=clock` dans le `config.properties` de Free My TV avant de compiler : l'écran de veille n'affiche alors que l'heure, la date et la météo, en gris sur fond noir, avec un léger déplacement continu pour qu'aucun pixel ne reste allumé au même endroit.
 
+Attention à la mise en veille. Si c'est Android qui endort la box (réglage `sleep_timeout`), la télécommande ne la réveille plus, et il faut la débrancher. La télécommande ne sait réveiller la box que si elle a été mise en veille par le bouton marche. J'ai donc coupé la veille automatique d'Android. Avec `sleep_after_saver=3` dans `config.properties`, Free My TV simule lui-même un appui sur le bouton marche 3 min après le début de l'écran de veille.
+
 `./scripts/oled.sh <IP>` règle ensuite les délais :
 - l'horloge sur fond noir après 1 min sans télécommande ;
-- la veille de la box 3 min plus tard ;
-- une veille forcée au bout de 4 h, même si une vidéo tourne.
+- la veille automatique d'Android coupée (y compris la veille forcée après 4 h, qui a le même défaut).
 
 Pour que la télé s'éteigne avec la box, il faut activer le HDMI-CEC sur la télé. Sur une LG récente : Paramètres, puis Tous les paramètres, puis Général, puis Appareils, puis Paramètres HDMI. Activez « SIMPLINK (HDMI-CEC) » et « Synchronisation de la mise sous tension automatique ». Chez Samsung, ça s'appelle Anynet+.
 
