@@ -176,34 +176,114 @@ index c6c822f..d2e0ce8 100644
          "com.xiaomi.mitv.tvplayer",
          // Skyworth (MediaTek): live TV, remote pairing and keys, setup, service menu, casting, OLED care, boot
          "com.smartdevice.livetv", "com.smartdevice.livetv.overlay_SANLUX", "com.smartdevice.bleconnectservice",
+diff --git a/app/src/io/freemytv/HomeView.java b/app/src/io/freemytv/HomeView.java
+index c0f5f05..467b29a 100644
+--- a/app/src/io/freemytv/HomeView.java
++++ b/app/src/io/freemytv/HomeView.java
+@@ -262,6 +262,19 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
+         TILE_STYLE.put("max", new int[] {0xFF5C30E8, 0xFF221684, 0});
+         TILE_STYLE.put("appletv", new int[] {0xFF1C1C1E, 0xFF000000, 0});
+     }
++    /** tiles=light: logo color on the light tile (0 = the logo as it is, -1 = its version for a light background). */
++    private static final Map<String, Integer> LIGHT_INK = new HashMap<>();
++    static {
++        LIGHT_INK.put("netflix", 0);
++        LIGHT_INK.put("youtube", -1);
++        LIGHT_INK.put("prime", 0xFF1A98FF);
++        LIGHT_INK.put("freetv", 0xFFCD1E25);
++        LIGHT_INK.put("jellyfin", 0xFF8E4FB8);
++        LIGHT_INK.put("disney", 0xFF173584);
++        LIGHT_INK.put("max", 0xFF5C30E8);
++    }
++    private LinearGradient lightTile;
++    private float lightTileH;
+     private final android.graphics.PorterDuffColorFilter whiteLogo =
+             new android.graphics.PorterDuffColorFilter(0xFFFFFFFF, android.graphics.PorterDuff.Mode.SRC_IN);
+     private final RectF platterRect = new RectF();
+@@ -2060,6 +2073,27 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
+         shadowDeep.setColor(Ui.alpha(0xFF000000, tone(0.14f, 0.3f) + tone(0.18f, 0.3f) * fc + 0.14f * Ui.clamp(l)));
+         shadows.draw(c, tmp, r0, DEEP_BLUR * k, shadowDeep);
+         c.restore();
++        if (Config.LIGHT_TILES && it.logo != null) {
++            if (lightTile == null || lightTileH != bh) {
++                lightTile = new LinearGradient(0, -bh / 2, 0, bh / 2, 0xFFFAFAFC, 0xFFE2E2E7, Shader.TileMode.CLAMP);
++                lightTileH = bh;
++            }
++            c.save();
++            c.translate(cx, cy);
++            c.scale(s, s);
++            tmp.set(-bw / 2, -bh / 2, bw / 2, bh / 2);
++            tileFill.setShader(lightTile);
++            tileFill.setAlpha(255);
++            c.drawRoundRect(tmp, r0, r0, tileFill);
++            tileFill.setShader(null);
++            c.restore();
++            Integer ink = LIGHT_INK.get(it.key);
++            if (ink == null) ink = 0xFF1C1C1E;
++            if (ink == -1 && it.logoDark != null) drawLogo(c, it, cell, s, 2);
++            else if (ink == 0 || ink == -1) drawLogo(c, it, cell, s, 0);
++            else drawLogo(c, it, cell, s, new android.graphics.PorterDuffColorFilter(ink, android.graphics.PorterDuff.Mode.SRC_IN));
++            return;
++        }
+         int[] style = TILE_STYLE.get(it.key);
+         if (it.logo != null && style != null) {
+             if (tileShaders.length != shelf.size() || tileShaderH != bh) {
+@@ -2137,6 +2171,14 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
+      * rest it is drawn pixel for pixel, without resampling (on a 720p UI, shrinking at draw time made it look jagged).
+      */
+     private void drawLogo(Canvas c, HomeApps.Item it, RectF box, float s, int mode) {
++        drawLogo(c, it, box, s, mode, mode == 1 ? whiteLogo : null);
++    }
++
++    private void drawLogo(Canvas c, HomeApps.Item it, RectF box, float s, android.graphics.ColorFilter filter) {
++        drawLogo(c, it, box, s, 0, filter);
++    }
++
++    private void drawLogo(Canvas c, HomeApps.Item it, RectF box, float s, int mode, android.graphics.ColorFilter filter) {
+         boolean rest = s < 1 + FOCUS_GROW / 2;
+         Bitmap logo = crispLogo(it, mode == 2 && it.logoDark != null, rest);
+         if (logo == null) return;
+@@ -2148,7 +2190,7 @@ final class HomeView extends ViewGroup implements Choreographer.FrameCallback, H
+             top = Math.round(top);
+         }
+         tmp.set(left, top, left + dw, top + dh);
+-        bitmapPaint.setColorFilter(mode == 1 ? whiteLogo : null);
++        bitmapPaint.setColorFilter(filter);
+         c.drawBitmap(logo, null, tmp, bitmapPaint);
+         bitmapPaint.setColorFilter(null);
+     }
 diff --git a/build.sh b/build.sh
-index f2745d1..881ffad 100755
+index f2745d1..92940a2 100755
 --- a/build.sh
 +++ b/build.sh
-@@ -58,6 +58,7 @@ else
+@@ -58,6 +58,8 @@ else
  fi
  ASSIST=false; [ "$(prop disable_assistant false)" = "true" ] && ASSIST=true
  CRYPTO=false; [ "$(prop show_crypto true)" = "true" ] && CRYPTO=true
 +CLOCKSAVER=false; [ "$(prop screensaver photos)" = "clock" ] && CLOCKSAVER=true
++LIGHTTILES=false; [ "$(prop tiles brand)" = "light" ] && LIGHTTILES=true
  ANIMATION=false; [ "$(prop hide_animation false)" = "true" ] && ANIMATION=true
  SAVER=true; [ "$(prop screensaver true)" = "false" ] && SAVER=false
  STREMIO=false; [ "$(prop open_in_stremio false)" = "true" ] && STREMIO=true
-@@ -124,6 +125,7 @@ final class Config {
+@@ -124,6 +126,8 @@ final class Config {
      private Config() {}
  
      static final String TMDB_KEY = "$(prop tmdb_key '')";
 +    static final boolean CLOCK_SAVER = $CLOCKSAVER;
++    static final boolean LIGHT_TILES = $LIGHTTILES;
      static final String WATCHMODE_KEY = "$(prop watchmode_key '')";
      static final String PLEX_URL = "$(prop plex_url '')";
      static final String PLEX_TOKEN = "$(prop plex_token '')";
 diff --git a/config.example.properties b/config.example.properties
-index 628beb0..db49937 100644
+index 628beb0..db9649b 100644
 --- a/config.example.properties
 +++ b/config.example.properties
-@@ -151,3 +151,6 @@ cec_wake=
+@@ -151,3 +151,8 @@ cec_wake=
  # HDMI-CEC when it opens an HDMI input (also when you had muted it yourself) and for a minute after, each time the TV
  # mutes it.
  cec_unmute=false
 +
 +# OLED: clock = the screensaver is only the clock on black, photos = the picks in full screen
 +screensaver=photos
++# Shelf tiles: brand (each app in its brand colors) or light (light tile, logo in its brand color)
++tiles=brand
