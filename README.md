@@ -6,6 +6,20 @@ J'ai fait ça sur ma box et je n'ai rien trouvé de complet sur le sujet, alors 
 
 Ce projet n'a aucun lien avec Free. Rien ne touche au firmware et tout se défait (voir plus bas), mais vous modifiez votre box à vos risques.
 
+## Avant / après
+
+**Avant** : l'accueil Oqee, avec sa bannière de pub, les applis Free et dix applis partenaires imposées.
+
+![Accueil Oqee d'origine](docs/images/avant-accueil-oqee.jpg)
+
+**Après** : Free My TV, avec mes applis seulement, et des recommandations tirées de mon serveur Jellyfin.
+
+![Accueil Free My TV](docs/images/apres-accueil-freemytv.jpg)
+
+**Écran de veille pour TV OLED** : l'heure sur fond noir, puis extinction au bout de quelques minutes.
+
+![Écran de veille horloge sur fond noir](docs/images/apres-veille-oled.jpg)
+
 ## Résultat
 
 - L'accueil Oqee est remplacé par [Free My TV](https://github.com/simbasjungles/free-my-tv), avec le patch Freebox de ce dépôt.
