@@ -43,7 +43,7 @@ index 8d33077..17fb3f4 100644
          float cx = w / 2f;
          float clockCap = Ui.cap(clockPaint);
 diff --git a/app/src/io/freemytv/HomeActivity.java b/app/src/io/freemytv/HomeActivity.java
-index bc907e4..e16e9a6 100644
+index bc907e4..60fd366 100644
 --- a/app/src/io/freemytv/HomeActivity.java
 +++ b/app/src/io/freemytv/HomeActivity.java
 @@ -59,6 +59,7 @@ public class HomeActivity extends Activity {
@@ -106,7 +106,7 @@ index bc907e4..e16e9a6 100644
 +                    } else if (seenAt >= 0 && now - seenAt > 60_000) {
 +                        return;
 +                    }
-+                    Thread.sleep(1500);
++                    Thread.sleep(250);
 +                }
 +            } catch (Exception e) {
 +                AppLog.w("watching fbxupdater failed: " + e);
