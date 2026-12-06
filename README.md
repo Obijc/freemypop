@@ -107,6 +107,22 @@ Les deux versions portent le même nom de paquet (`com.canal.android.canal`) et 
 
 Attention : fbxupdater met la version de Free à jour quand elle est plus récente que celle installée (comparaison de `versionCode`). Si une nouvelle version Free dépasse la vôtre, elle remplacera la standard. Il suffit alors de réinstaller une CANAL+ standard plus récente de la même façon.
 
+## Volume : n'avoir que celui de la télé
+
+Par défaut, les touches volume de la télécommande Free règlent le volume de la box, en plus de celui de la télé. Le HDMI-CEC ne transmet pas le volume sur ce firmware : la box envoie bien les autres ordres CEC, mais jamais les touches volume. Android n'autorise pas une appli à les envoyer à sa place, car la permission `HDMI_CEC` est réservée au système.
+
+La bonne solution est l'infrarouge. La télécommande Free sait envoyer le volume directement à la télé en infrarouge, grâce à l'assistant de Free (`fr.freebox.bleirlearner`, lancé avec `adb shell am start -n fr.freebox.bleirlearner/.FbxBleIrLearnerActivity`). La box ne reçoit alors plus les touches volume, et sa barre de volume n'apparaît plus.
+
+Piège avec une LG : la Magic Remote passe par le Bluetooth, et n'envoie en infrarouge que certaines touches. Quand l'assistant n'a rien capté pour Volume −, il réutilise le dernier signal reçu, celui de Volume +, et « − » monte le son. J'ai vu dans les journaux que tous les signaux captés étaient `adresse 0x04, commande 0x02` (Volume +). La parade :
+
+1. Désappairez la Magic Remote : maintenez Accueil + Retour environ 5 secondes, jusqu'à ce que la LED clignote. Elle repasse alors en infrarouge.
+2. Faites l'apprentissage manuel : un appui sur Volume +, puis un appui sur Volume −, télécommande LG pointée vers la box.
+3. Réappairez la Magic Remote : pointez-la vers la télé et appuyez sur la molette.
+
+Mettez ensuite le volume de la box au maximum pour ne pas atténuer le son : `adb shell media volume --stream 3 --set 15`.
+
+Il existe aussi une variante réseau dans le patch Free My TV, pour les télés LG (`lg_tv=<IP de la télé>`). Free My TV repère chaque cran de volume de la box, envoie le même cran à la télé par son API webOS, puis remet la box en place. Ça fonctionne, mais la barre de volume de la box s'affiche brièvement à chaque appui. Le message d'enregistrement webOS vient de [aiowebostv](https://github.com/home-assistant-libs/aiowebostv) (Home Assistant, Apache 2.0), avec le même repli non signé pour les télés de 2025 et plus, qui refusent l'ancienne signature (« blacklisted certificate »).
+
 ## TV OLED
 
 Mettez `screensaver=clock` dans le `config.properties` de Free My TV avant de compiler : l'écran de veille n'affiche alors que l'heure, la date et la météo, en gris sur fond noir, avec un léger déplacement continu pour qu'aucun pixel ne reste allumé au même endroit.
@@ -135,5 +151,6 @@ Dans Free My TV, ouvrez Écran d'accueil, puis choisissez « D'origine ». Ensui
 
 - Free My TV (MIT) pour l'accueil : ce dépôt n'en contient qu'un patch.
 - TizenTube Cobalt pour YouTube.
+- aiowebostv (Apache 2.0) pour le message d'enregistrement webOS.
 
 Licence MIT.
