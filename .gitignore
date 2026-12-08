@@ -4,3 +4,4 @@ sauvegarde-*/
 *.apkm
 *.keystore
 *.idsig
+config.properties

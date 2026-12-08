@@ -44,4 +44,4 @@ for p in com.google.android.youtube.tv com.google.android.youtube.tvkids com.goo
   echo "$p : $(A shell pm uninstall --user 0 "$p" 2>&1 | tail -1)"
 done
 
-echo "Terminé. Installez maintenant Free My TV avec le patch Freebox (voir le README)."
+echo "Terminé. Compilez et installez maintenant Free My TV (dossier freemytv, voir le README)."

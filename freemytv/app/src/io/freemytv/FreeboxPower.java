@@ -1,0 +1,107 @@
+package io.freemytv;
+
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.os.SystemClock;
+
+import java.util.concurrent.atomic.AtomicBoolean;
+
+/**
+ * Freebox Player Pop: what happens around standby, through the TV's own ADB (Adb, 127.0.0.1:5555).
+ *
+ * - fbxupdater runs at boot and at every wake-up (com.google.android.tvrecommendations starts it with
+ *   FORCE_LAUNCH_ON_BOOT) and always ends by opening Free TV. Right after it, Free My TV comes back.
+ * - The box only wakes up with its remote when it went to standby through the power key: a standby started by
+ *   Android's sleep timeout doesn't arm the remote, and the box then needs to be unplugged. So the sleep timeout is
+ *   off (sleep_timeout -1) and the screensaver presses the power key itself after Config.SLEEP_AFTER_SAVER_MIN.
+ */
+final class FreeboxPower {
+    private FreeboxPower() {}
+
+    static final String UPDATER = "fr.freebox.fbx8lc.fbxupdater";
+    static final String FREE_TV = "net.oqee.androidtv";
+    private static final AtomicBoolean watching = new AtomicBoolean();
+    private static boolean registered;
+
+    /** Watch every wake-up (call once per process; the screen-on broadcast only reaches registered receivers). */
+    static synchronized void registerWakeWatch(Context c) {
+        if (registered) return;
+        registered = true;
+        c.getApplicationContext().registerReceiver(new BroadcastReceiver() {
+            @Override public void onReceive(Context context, Intent intent) {
+                comeBackAfterUpdater(context);
+            }
+        }, new IntentFilter(Intent.ACTION_SCREEN_ON));
+    }
+
+    /**
+     * For a few minutes, watch the screen: when Free TV comes up less than a minute after fbxupdater was seen, bring
+     * Free My TV back. Free TV opened by hand (without fbxupdater just before) is left alone.
+     */
+    static void comeBackAfterUpdater(Context c) {
+        if (!watching.compareAndSet(false, true)) return;
+        final Context app = c.getApplicationContext();
+        new Thread(() -> {
+            long start = SystemClock.uptimeMillis(), seenAt = -1;
+            int snap = 0;
+            try (Adb adb = Adb.connect(app, 10_000, null)) {
+                while (SystemClock.uptimeMillis() - start < 5 * 60_000) {
+                    long age = SystemClock.uptimeMillis() - start;
+                    if (snap < WAKE_SNAPSHOTS.length && age >= WAKE_SNAPSHOTS[snap]) {
+                        snapshot(adb, WAKE_SNAPSHOTS[snap++] / 1000);
+                    }
+                    String top = adb.shell("dumpsys activity activities | grep -m1 mResumedActivity");
+                    long now = SystemClock.uptimeMillis();
+                    if (top.contains(UPDATER)) {
+                        seenAt = now;
+                    } else if (seenAt >= 0 && now - seenAt < 60_000 && top.contains(FREE_TV)) {
+                        adb.shell("am start -a android.intent.action.MAIN -c android.intent.category.HOME");
+                        AppLog.w("back to Free My TV after fbxupdater");
+                        return;
+                    } else if (seenAt >= 0 && now - seenAt > 60_000) {
+                        return;
+                    }
+                    Thread.sleep(250);
+                }
+            } catch (Exception e) {
+                AppLog.w("watching fbxupdater failed: " + e);
+            } finally {
+                watching.set(false);
+            }
+        }, "free-updater-watch").start();
+    }
+
+    private static final long[] WAKE_SNAPSHOTS = {2_000, 10_000, 30_000, 90_000};
+
+    /**
+     * Black screen after a wake-up (TV on, "no signal"): the logs vanish at the next unplug, so each wake-up leaves a
+     * few lines of the HDMI output's state in /sdcard/freemytv-reveil.log, to compare a good wake-up with a bad one.
+     */
+    private static void snapshot(Adb adb, long seconds) throws java.io.IOException {
+        String h = "/sys/class/amhdmitx/amhdmitx0/";
+        String line = adb.shell("echo \"$(date '+%F %T') +" + seconds + "s hpd=$(cat " + h + "hpd_state)"
+                + " mode=$(cat " + h + "disp_mode) hdcp=$(cat " + h + "hdcp_mode) mute=$(cat " + h + "vid_mute)"
+                + " hdr=$(cat " + h + "hdmi_hdr_status) $(dumpsys power | grep -m1 mWakefulness=)"
+                + " $(dumpsys display | grep -m1 -o 'state [A-Z]*') $(dumpsys activity activities | grep -m1 -o 'mResumedActivity.*u0 [^ ]*')\"");
+        adb.shell("echo '" + line.trim().replace("'", " ") + "' >> /sdcard/freemytv-reveil.log; "
+                + "tail -n 400 /sdcard/freemytv-reveil.log > /sdcard/.fr.tmp && mv /sdcard/.fr.tmp /sdcard/freemytv-reveil.log");
+    }
+
+    /** Standby the way the remote's power key does it, so the remote can wake the box up again. */
+    static void standby(Context c) {
+        final Context app = c.getApplicationContext();
+        new Thread(() -> {
+            try (Adb adb = Adb.connect(app, 10_000, null)) {
+                String state = adb.shell("dumpsys power | grep -m1 mWakefulness=");
+                if (state.contains("Awake") || state.contains("Dreaming")) {
+                    adb.shell("input keyevent KEYCODE_POWER");
+                    AppLog.w("standby after the screensaver");
+                }
+            } catch (Exception e) {
+                AppLog.w("standby failed: " + e);
+            }
+        }, "freebox-standby").start();
+    }
+}

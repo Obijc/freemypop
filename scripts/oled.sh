@@ -3,7 +3,7 @@
 # Horloge sur fond noir après 1 min sans télécommande, puis veille de la box 3 min plus tard (la TV s'éteint par
 # HDMI-CEC si SIMPLINK / Anynet+ / Bravia Sync est actif sur la TV).
 # La veille automatique d'Android est coupée : sur le Player Pop, la télécommande ne réveille plus la box quand c'est
-# Android qui l'a endormie. C'est Free My TV (patch de ce dépôt, screensaver=clock et sleep_after_saver=3) qui la met
+# Android qui l'a endormie. C'est Free My TV (dossier freemytv de ce dépôt, screensaver=clock et sleep_after_saver=3) qui la met
 # en veille comme le bouton marche.
 set -euo pipefail
 IP="${1:?usage: $0 <IP_DE_LA_BOX>}"

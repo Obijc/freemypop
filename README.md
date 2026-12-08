@@ -12,21 +12,22 @@ Ce projet n'a aucun lien avec Free. Rien ne touche au firmware et tout se défai
 
 ![Accueil Oqee d'origine](docs/images/avant-accueil-oqee.jpg)
 
-**Après** : Free My TV en mode sombre, avec mes applis seulement, sur des tuiles pastel aux couleurs de chaque appli, et des recommandations tirées de mon serveur Jellyfin.
+**Après** : Free My TV, mis en page comme un Apple TV. Une image plein écran avec le titre et un bouton Lire, tirés des derniers ajouts de mon serveur Jellyfin, et en bas la barre des applis : Free TV, Jellyfin, Netflix, YouTube et Prime Video. Les deux boutons en haut à droite ouvrent les appareils Bluetooth et les réglages.
 
 ![Accueil Free My TV](docs/images/apres-accueil-freemytv.jpg)
 
-**Écran de veille pour TV OLED** : l'heure sur fond noir, puis extinction au bout de quelques minutes.
+**Écran de veille pour TV OLED** : l'heure, la date et la météo en gris sur fond noir, avec un léger déplacement pour qu'aucun pixel ne reste allumé au même endroit. Puis la télé s'éteint.
 
 ![Écran de veille horloge sur fond noir](docs/images/apres-veille-oled.jpg)
 
 ## Résultat
 
-- L'accueil Oqee est remplacé par [Free My TV](https://github.com/simbasjungles/free-my-tv), avec le patch Freebox de ce dépôt.
+- L'accueil Oqee est remplacé par Free My TV, dans la version de ce dépôt (dossier `freemytv`).
 - Apple TV, Paramount+, Disney+, HBO Max, france.tv, M6+, TF1+, RMC BFM Play et L'Aktu disparaissent, et Free ne les remet plus.
 - La télémétrie Free (`fbxstats`) est coupée.
 - Free TV, la TNT, la télécommande, Chromecast et la recherche vocale marchent comme avant.
 - Les mises à jour du firmware continuent d'arriver.
+- Tout se règle depuis la télé : appareils Bluetooth, comptes Jellyfin, boutons de la télécommande, entrées HDMI de la télé LG.
 
 ## Le problème avec fbxupdater
 
@@ -40,7 +41,7 @@ Depuis le firmware v10.5.69 (décembre 2026), Free met la plupart de ces applis 
 
 Trois des applis sont des applis système (TF1+, la tuile Disney+, `fbxstats`). Pour elles, un leurre est impossible, puisqu'Android refuse une signature différente. Je les désactive : elles restent installées et à jour, donc fbxupdater ne s'en occupe pas.
 
-Autre chose : fbxupdater ne démarre pas tout seul. C'est l'accueil qui le lance à chaque démarrage, avec `com.android.tv.action.FORCE_LAUNCH_ON_BOOT`. Si on change d'accueil sans s'en occuper, la box ne reçoit plus le firmware. Le patch Free My TV fait ce lancement. Il ramène aussi l'accueil à la fin, parce que fbxupdater termine en ouvrant Free TV.
+Autre chose : fbxupdater ne démarre pas tout seul. C'est l'accueil qui le lance à chaque démarrage, avec `com.android.tv.action.FORCE_LAUNCH_ON_BOOT`. Si on change d'accueil sans s'en occuper, la box ne reçoit plus le firmware. Free My TV fait ce lancement. Il ramène aussi l'accueil à la fin, parce que fbxupdater termine en ouvrant Free TV.
 
 Les détails, avec les extraits de code et de journaux, sont dans [docs/fbxupdater.md](docs/fbxupdater.md).
 
@@ -56,19 +57,38 @@ adb connect <IP>:5555          # accepter sur la télé, cocher « Toujours auto
 ./scripts/nettoyer.sh <IP>     # sauvegarde l'état puis nettoie
 ```
 
-Free My TV avec le patch :
+Ensuite, Free My TV :
 
 ```bash
-git clone https://github.com/simbasjungles/free-my-tv && cd free-my-tv
-git checkout $(cat ../freemypop/patches/BASE_COMMIT)
-git apply ../freemypop/patches/freemytv-freebox.patch
-./build.sh                     # le premier lancement crée config.properties
+cd freemytv
+cp config.example.properties config.properties   # à adapter, voir les commentaires dedans
+./build.sh
 adb install -r FreeMyTV.apk
 ```
 
-Dans `config.properties`, j'utilise `language=fr`, `theme=dark` (toujours sombre au lieu de suivre le coucher du soleil), `tiles=light` (tuiles pastel teintées de la couleur de chaque marque, logo en couleur pleine) et `screensaver=clock` et `sleep_after_saver=3` (voir TV OLED).
+Sur la télé, ouvrez Free My TV, puis Écran d'accueil, puis Free My TV, et acceptez la demande de débogage. L'appli passe par l'ADB de la box elle-même, c'est ce qui lui permet de couper des applis, de lancer fbxupdater et de mettre la box en veille.
 
-Sur la télé, ouvrez Free My TV, puis Écran d'accueil, puis Free My TV, et acceptez la demande de débogage. L'appli passe par l'ADB de la box elle-même.
+Ce que j'utilise dans `config.properties` : `language=fr`, `theme=dark`, `layout=topshelf`, `tiles=graphite`, `screensaver=clock`, `sleep_after_saver=3` et `idle_home=5` (voir Veille et TV OLED).
+
+### Les logos
+
+Les logos officiels des applis sont des marques déposées : je ne les mets pas dans ce dépôt. Pour des tuiles graphite avec le vrai logo en couleur, déposez des PNG détourés (fond transparent) dans `freemytv/app/assets/logos/`, nommés `freetv.png`, `jellyfin.png`, `netflix.png`, `prime.png`, `youtube.png` et `youtube-dark.png`, avant de compiler. Sans eux, la tuile reprend la bannière que l'appli fournit à Android TV, ou à défaut son icône.
+
+## L'interface
+
+Free My TV vient d'un projet libre du même nom (voir les crédits). Voici ce que j'y ai changé pour la Freebox.
+
+**Mise en page façon Apple TV.** Avec `layout=topshelf`, le haut de l'écran est une image plein écran avec son titre et un bouton Lire. Elle change toutes les dix secondes, et la barre des applis reste en bas, sur des tuiles graphite. Avec `layout=cards`, on garde les onglets et les cartes d'origine.
+
+**Bannière « Pour vous » avec Jellyfin.** Elle montre ce que chaque compte est en train de regarder et les prochains épisodes, puis les derniers ajouts. On ajoute les comptes depuis la télé, dans les réglages de l'accueil : Free My TV affiche un code, on le valide dans Jellyfin avec Quick Connect, et chaque compte garde son propre jeton. Aucune clé d'administration n'est nécessaire, et rien de secret n'est compilé dans l'appli. Sans compte, la bannière affiche les tendances TMDB.
+
+**Appareils Bluetooth.** Le bouton en haut à droite ouvre un panneau qui liste les casques et manettes déjà associés. OK sur l'un d'eux le connecte ou le déconnecte, sans passer par les réglages d'Android. Android 10 ne laisse pas une appli le faire proprement : Free My TV appelle les méthodes cachées du profil Bluetooth, et ouvre les réglages seulement si ça échoue. Le bouton « Associer un nouvel appareil » ouvre l'appairage d'Android. La télécommande Free est affichée mais ne se déconnecte jamais.
+
+**Boutons de la télécommande.** Les cinq boutons de la télécommande Free (Netflix, Prime Video, CANAL+, Disney+ et Free TV) peuvent ouvrir une autre appli. Le choix se fait dans les réglages, en appuyant sur le bouton voulu.
+
+**Entrées de la télé LG.** Avec `lg_tv=<IP>`, les entrées HDMI de la télé LG apparaissent à côté des applis. On passe de la box à une console sans reprendre la télécommande de la télé.
+
+**Plein écran 4K.** L'accueil est dessiné en 1920 × 1080, y compris les images du haut.
 
 ## Free TV au démarrage
 
@@ -81,7 +101,7 @@ J'ai essayé deux façons de l'en empêcher, sans succès :
 
 Ça arrive aussi à chaque réveil : `com.google.android.tvrecommendations` relance fbxupdater dès que la box se rallume, ce qui est plutôt bien, puisque le firmware est ainsi vérifié souvent.
 
-La solution retenue est dans le patch Free My TV. Au démarrage et à chaque réveil, Free My TV surveille l'écran toutes les 250 ms. Dès que fbxupdater a passé la main à Free TV, il remet l'accueil. Sur ma box, Free My TV revient 1,1 s après le lancement de Free TV, avant que celui-ci ait fini de s'afficher. On voit au plus un écran noir d'une seconde. Si on ouvre Free TV soi-même plus tard, on n'y touche pas.
+La solution retenue est dans Free My TV. Au démarrage et à chaque réveil, Free My TV surveille l'écran toutes les 250 ms. Dès que fbxupdater a passé la main à Free TV, il remet l'accueil. Sur ma box, Free My TV revient 1,1 s après le lancement de Free TV, avant que celui-ci ait fini de s'afficher. On voit au plus un écran noir d'une seconde. Si on ouvre Free TV soi-même plus tard, on n'y touche pas.
 
 ## Applis
 
@@ -121,17 +141,29 @@ Piège avec une LG : la Magic Remote passe par le Bluetooth, et n'envoie en infr
 
 Mettez ensuite le volume de la box au maximum pour ne pas atténuer le son : `adb shell media volume --stream 3 --set 15`.
 
-Il existe aussi une variante réseau dans le patch Free My TV, pour les télés LG (`lg_tv=<IP de la télé>`). Free My TV repère chaque cran de volume de la box, envoie le même cran à la télé par son API webOS, puis remet la box en place. Ça fonctionne, mais la barre de volume de la box s'affiche brièvement à chaque appui. Le message d'enregistrement webOS vient de [aiowebostv](https://github.com/home-assistant-libs/aiowebostv) (Home Assistant, Apache 2.0), avec le même repli non signé pour les télés de 2025 et plus, qui refusent l'ancienne signature (« blacklisted certificate »).
+Il existe aussi une variante réseau dans Free My TV, pour les télés LG (`lg_tv=<IP de la télé>`). Free My TV repère chaque cran de volume de la box, envoie le même cran à la télé par son API webOS, puis remet la box en place. Ça fonctionne, mais la barre de volume de la box s'affiche brièvement à chaque appui. Le message d'enregistrement webOS vient de [aiowebostv](https://github.com/home-assistant-libs/aiowebostv) (Home Assistant, Apache 2.0), avec le même repli non signé pour les télés de 2025 et plus, qui refusent l'ancienne signature (« blacklisted certificate »).
 
-## TV OLED
+## Veille et TV OLED
 
-Mettez `screensaver=clock` dans le `config.properties` de Free My TV avant de compiler : l'écran de veille n'affiche alors que l'heure, la date et la météo, en gris sur fond noir, avec un léger déplacement continu pour qu'aucun pixel ne reste allumé au même endroit.
+Ce que fait la box, une fois réglée :
 
-Attention à la mise en veille. Si c'est Android qui endort la box (réglage `sleep_timeout`), la télécommande ne la réveille plus, et il faut la débrancher. La télécommande ne sait réveiller la box que si elle a été mise en veille par le bouton marche. J'ai donc coupé la veille automatique d'Android. Avec `sleep_after_saver=3` dans `config.properties`, Free My TV simule lui-même un appui sur le bouton marche 3 min après le début de l'écran de veille.
+1. Au bout d'1 minute sans touche, l'écran de veille affiche l'heure sur fond noir (`screensaver=clock`).
+2. 3 minutes plus tard (`sleep_after_saver=3`), Free My TV appuie lui-même sur le bouton marche. La box se met en veille, et la télé s'éteint avec elle par le HDMI-CEC.
+3. Un appui sur la télécommande rallume la télé et la box.
 
-`./scripts/oled.sh <IP>` règle ensuite les délais :
-- l'horloge sur fond noir après 1 min sans télécommande ;
-- la veille automatique d'Android coupée (y compris la veille forcée après 4 h, qui a le même défaut).
+**Pourquoi le bouton marche et pas la veille d'Android.** Si c'est Android qui endort la box (réglage `sleep_timeout`), la télécommande ne la réveille plus, et il faut la débrancher. La télécommande ne sait réveiller la box que si elle a été mise en veille par le bouton marche. J'ai donc coupé la veille automatique d'Android, y compris la veille forcée après 4 h qui a le même défaut.
+
+`./scripts/oled.sh <IP>` règle ces délais : l'écran de veille après 1 minute, la veille automatique d'Android coupée.
+
+**Applis qui gardent l'écran allumé.** Jellyfin, par exemple, demande à Android de ne pas éteindre l'écran, même quand la lecture est en pause ou qu'on n'a rien lancé. Dans ce cas l'écran de veille ne démarre jamais, et un menu fixe reste affiché des heures sur la dalle. Avec `idle_home=5`, Free My TV vérifie toutes les 30 secondes : si personne n'a touché la télécommande depuis 5 minutes et qu'aucune appli ne lit de son ni de vidéo, il remet l'accueil. L'écran de veille puis la veille suivent leur cours normal. Une lecture en cours n'est pas interrompue : le test regarde ce qui joue réellement, pas seulement l'inactivité.
+
+**La veille profonde de Free.** Dès que la télé est éteinte, la box coupe son Wi-Fi, et le firmware programme une mise en sommeil 10 minutes plus tard (les journaux parlent de « Posting sleeping in 10 minutes »). Plus d'ADB, plus de Wake-on-LAN : seule la télécommande la réveille, en environ une seconde. Je n'ai pas trouvé de moyen de l'empêcher sans root (la propriété `persist.sys.hdmi.keep_awake` existe mais le shell ne peut pas la modifier). Comme l'économie d'énergie est minime et que le réveil reste rapide, je n'ai pas insisté.
+
+**Si la télé s'allume mais n'affiche rien.** Ça m'est arrivé plusieurs fois : la télé s'allume bien avec la télécommande de la box, mais elle indique qu'il n'y a pas de signal, et seul un débranchement de la box règle le problème. Les journaux d'Android disparaissent au redémarrage, donc je n'ai pas pu remonter jusqu'à la cause. Ce que j'ai observé au réveil : fbxupdater prend l'écran en premier (c'est lui qui est au premier plan 2 secondes après), pendant que la sortie HDMI se rallume. Je soupçonne une collision entre les deux, sans pouvoir le prouver. Pour pouvoir comparer un bon réveil et un mauvais, Free My TV écrit désormais, 2, 10, 30 et 90 secondes après chaque réveil, l'état de la sortie HDMI dans `/sdcard/freemytv-reveil.log` (détection de la télé, mode d'affichage, HDCP, image coupée ou non, appli au premier plan). Si ça se reproduit, la box est joignable par ADB tant qu'elle est allumée :
+
+```bash
+adb -s <IP>:5555 shell cat /sdcard/freemytv-reveil.log
+```
 
 Pour que la télé s'éteigne avec la box, il faut activer le HDMI-CEC sur la télé. Sur une LG récente : Paramètres, puis Tous les paramètres, puis Général, puis Appareils, puis Paramètres HDMI. Activez « SIMPLINK (HDMI-CEC) » et « Synchronisation de la mise sous tension automatique ». Chez Samsung, ça s'appelle Anynet+.
 
@@ -141,6 +173,7 @@ Pour que la télé s'éteigne avec la box, il faut activer le HDMI-CEC sur la t�
 - Gardez `fbxservices` (abonnements Netflix et Disney passés par Free), `externalauth`, `canalsubscriptionservice`, les `com.nes.*` (télécommande), ainsi que `droidlogic`, Amlogic et `dtvkit` (image, son, TNT).
 - Le Play Store plante s'il est ouvert directement sur une fiche. Faites `pm clear com.android.vending`, ouvrez-le une fois, puis ouvrez la fiche.
 - En veille, la box coupe son Wi-Fi. Plus d'ADB, et le Wake-on-LAN ne marche pas : il faut la télécommande.
+- **Xbox.** L'appli Android de la Xbox refuse de démarrer sur une télé (« Unsupported device type: Tv ») et le Play Store ne la propose pas. J'ai aussi essayé Xbox Cloud Gaming dans une WebView : le flux reste bloqué vers 1200 × 700 et le décodeur finit en erreur. Je l'ai retiré. Moonlight (le client de streaming de jeux de Sunshine / GeForce Experience) s'installe sans problème.
 - `pm uninstall -k` garde les données. Faites un `pm clear` derrière si vous voulez repartir de zéro.
 
 ## Revenir en arrière
@@ -149,8 +182,8 @@ Dans Free My TV, ouvrez Écran d'accueil, puis choisissez « D'origine ». Ensui
 
 ## Crédits
 
-- Free My TV (MIT) pour l'accueil : ce dépôt n'en contient qu'un patch.
-- TizenTube Cobalt pour YouTube.
-- aiowebostv (Apache 2.0) pour le message d'enregistrement webOS.
+- [Free My TV](https://github.com/simbasjungles/free-my-tv) (MIT) pour l'accueil. Le dossier `freemytv` en est une version modifiée : traduction française, mise en page Apple TV, tuiles graphite, panneau Bluetooth, comptes Jellyfin par Quick Connect, boutons de la télécommande Free, entrées de la télé LG, gestion de la veille. La licence d'origine est conservée dans `freemytv/LICENSE`.
+- [TizenTube Cobalt](https://github.com/reisxd/TizenTubeCobalt) pour YouTube.
+- [aiowebostv](https://github.com/home-assistant-libs/aiowebostv) (Apache 2.0) pour le message d'enregistrement webOS.
 
 Licence MIT.
