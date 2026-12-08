@@ -58,6 +58,7 @@ final class Config {
     static final boolean GRAPHITE_TILES = $GRAPHITETILES;
     static final boolean TOP_SHELF = $( [ "$(prop layout cards)" = "topshelf" ] && echo true || echo false );
     static final int SLEEP_AFTER_SAVER_MIN = $(number sleep_after_saver 0);
+    static final int CLOCK_MINUTES = $(number clock_minutes 0);
     static final int IDLE_HOME_MIN = $(number idle_home 0);
     static final String LG_TV = "$(prop lg_tv '')";
     static final boolean LG_VOLUME = $( [ "$(prop lg_volume false)" = "true" ] && echo true || echo false );

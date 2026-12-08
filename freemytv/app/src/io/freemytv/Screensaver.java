@@ -9,9 +9,17 @@ import android.service.dreams.DreamService;
  */
 public class Screensaver extends DreamService {
     private DreamView view;
-    /** sleep_after_saver (minutes): then the box goes to standby the way its remote does (FreeboxPower). */
+    /** sleep_after_saver (minutes, counted from the black screen when clock_minutes is set): then the box goes to standby the way its remote does (FreeboxPower). */
     private final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable standby = () -> FreeboxPower.standby(this);
+    /** clock_minutes later: the clock goes out and the screen stays plain black (OLED pixels off, signal still there). */
+    private final Runnable black = () -> {
+        if (view != null) view.stop();
+        android.view.View v = new android.view.View(this);
+        v.setBackgroundColor(0xFF000000);
+        setContentView(v);
+        if (Config.SLEEP_AFTER_SAVER_MIN > 0) handler.postDelayed(standby, Config.SLEEP_AFTER_SAVER_MIN * 60_000L);
+    };
 
     @Override public void onAttachedToWindow() {
         super.onAttachedToWindow();
@@ -27,16 +35,22 @@ public class Screensaver extends DreamService {
     @Override public void onDreamingStarted() {
         super.onDreamingStarted();
         if (view != null) view.start();
-        if (Config.SLEEP_AFTER_SAVER_MIN > 0) handler.postDelayed(standby, Config.SLEEP_AFTER_SAVER_MIN * 60_000L);
+        if (Config.CLOCK_MINUTES > 0) {
+            handler.postDelayed(black, Config.CLOCK_MINUTES * 60_000L);
+        } else if (Config.SLEEP_AFTER_SAVER_MIN > 0) {
+            handler.postDelayed(standby, Config.SLEEP_AFTER_SAVER_MIN * 60_000L);
+        }
     }
 
     @Override public void onDreamingStopped() {
+        handler.removeCallbacks(black);
         handler.removeCallbacks(standby);
         if (view != null) view.stop();
         super.onDreamingStopped();
     }
 
     @Override public void onDetachedFromWindow() {
+        handler.removeCallbacks(black);
         handler.removeCallbacks(standby);
         if (view != null) view.stop();
         super.onDetachedFromWindow();
