@@ -46,13 +46,24 @@ final class IdleGuard {
         String power = adb.shell("dumpsys power | grep -E 'mWakefulness=|mLastUserActivityTime='");
         if (!power.contains("mWakefulness=Awake")) return;
         long idle = idleMs(power);
-        if (idle < Config.IDLE_HOME_MIN * 60_000L) return;
-        String top = adb.shell("dumpsys activity activities | grep -m1 mResumedActivity");
-        if (top.contains("io.freemytv")) return;
+        if (idle < 3 * 60_000L) return;
+        String top = adb.shell("dumpsys activity activities | grep -m1 mResumedActivity").trim();
         String audio = adb.shell("dumpsys audio | grep -- '-- state:started --' | grep -v SONIFICATION");
-        if (audio.contains("state:started")) return;
+        String session = adb.shell("dumpsys media_session | grep -m1 -o 'state=PlaybackState {state=[0-9]*'").trim();
+        boolean playing = audio.contains("state:started");
+        boolean due = idle >= Config.IDLE_HOME_MIN * 60_000L && !top.contains("io.freemytv") && !playing;
+        trace(adb, "idle " + idle / 1000 + " s, " + top.replaceAll(".* u0 ", "") + ", sound " + playing + ", " + session
+                + (due ? " -> home" : ""));
+        if (!due) return;
         adb.shell("am start -a android.intent.action.MAIN -c android.intent.category.HOME");
         AppLog.w("idle for " + idle / 60_000 + " min, nothing playing: back to the home screen");
+    }
+
+    /** A line per check while idle, in /sdcard/freemytv-veille.log: to see afterwards why the screen stayed on. */
+    private static void trace(Adb adb, String line) throws Exception {
+        adb.shell("echo \"$(date '+%F %T') " + line.replace("\"", "").replace("$", "").replace("`", "")
+                + "\" >> /sdcard/freemytv-veille.log; "
+                + "[ $(wc -l < /sdcard/freemytv-veille.log) -gt 500 ] && tail -n 300 /sdcard/freemytv-veille.log > /sdcard/.fv.tmp && mv /sdcard/.fv.tmp /sdcard/freemytv-veille.log");
     }
 
     /** Milliseconds since the last remote key, from "mLastUserActivityTime=3712638 (370849 ms ago)". */

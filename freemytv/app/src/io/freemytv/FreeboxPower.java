@@ -84,9 +84,26 @@ final class FreeboxPower {
         String line = adb.shell("echo \"$(date '+%F %T') +" + seconds + "s hpd=$(cat " + h + "hpd_state)"
                 + " mode=$(cat " + h + "disp_mode) hdcp=$(cat " + h + "hdcp_mode) mute=$(cat " + h + "vid_mute)"
                 + " hdr=$(cat " + h + "hdmi_hdr_status) $(dumpsys power | grep -m1 mWakefulness=)"
+                + " [$(logcat -d -s PowerManagerService:I | grep 'Waking up' | tail -n 1 | grep -o 'reason=[A-Z_]*')]"
                 + " $(dumpsys display | grep -m1 -o 'state [A-Z]*') $(dumpsys activity activities | grep -m1 -o 'mResumedActivity.*u0 [^ ]*')\"");
         adb.shell("echo '" + line.trim().replace("'", " ") + "' >> /sdcard/freemytv-reveil.log; "
                 + "tail -n 400 /sdcard/freemytv-reveil.log > /sdcard/.fr.tmp && mv /sdcard/.fr.tmp /sdcard/freemytv-reveil.log");
+    }
+
+    /**
+     * The box's own CEC "standby" sometimes doesn't reach the TV (the box sleeps, the TV stays on). When the LG's
+     * address is known (lg_tv), ask the TV to turn itself off over the network first. Best effort: any failure is
+     * logged and the power key follows anyway.
+     */
+    private static void turnOffTv(Context app) {
+        if (!LgTv.configured()) return;
+        try {
+            LgTv.request(app, "ssap://system/turnOff", null);
+            AppLog.w("TV turned off over the network before standby");
+            Thread.sleep(1500);
+        } catch (Exception e) {
+            AppLog.w("TV turn-off failed: " + e);
+        }
     }
 
     /** Standby the way the remote's power key does it, so the remote can wake the box up again. */
@@ -96,6 +113,7 @@ final class FreeboxPower {
             try (Adb adb = Adb.connect(app, 10_000, null)) {
                 String state = adb.shell("dumpsys power | grep -m1 mWakefulness=");
                 if (state.contains("Awake") || state.contains("Dreaming")) {
+                    turnOffTv(app);
                     adb.shell("input keyevent KEYCODE_POWER");
                     AppLog.w("standby after the screensaver");
                 }
