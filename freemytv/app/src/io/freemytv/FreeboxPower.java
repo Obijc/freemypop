@@ -46,6 +46,7 @@ final class FreeboxPower {
         new Thread(() -> {
             long start = SystemClock.uptimeMillis(), seenAt = -1;
             int snap = 0;
+            long lastHome = -10_000;
             try (Adb adb = Adb.connect(app, 10_000, null)) {
                 while (SystemClock.uptimeMillis() - start < 5 * 60_000) {
                     long age = SystemClock.uptimeMillis() - start;
@@ -54,7 +55,15 @@ final class FreeboxPower {
                     }
                     String top = adb.shell("dumpsys activity activities | grep -m1 mResumedActivity");
                     long now = SystemClock.uptimeMillis();
-                    if (top.contains(UPDATER)) {
+                    if (age < AUTO_LAUNCH_MS && top.contains(FREE_TV)) {
+                        // Right after a wake-up Free TV opens by itself, and fbxupdater, which launches it, is on screen
+                        // for less than 100 ms: polling can miss it. Nobody opens Free TV by hand this fast, so bounce it.
+                        if (now - lastHome > 2_500) {
+                            adb.shell("am start -a android.intent.action.MAIN -c android.intent.category.HOME");
+                            lastHome = now;
+                            AppLog.w("back to Free My TV: Free TV opened by itself after the wake-up");
+                        }
+                    } else if (top.contains(UPDATER)) {
                         seenAt = now;
                     } else if (seenAt >= 0 && now - seenAt < 60_000 && top.contains(FREE_TV)) {
                         adb.shell("am start -a android.intent.action.MAIN -c android.intent.category.HOME");
@@ -73,6 +82,8 @@ final class FreeboxPower {
         }, "free-updater-watch").start();
     }
 
+    /** For this long after a wake-up, Free TV in front is always its own automatic launch. */
+    private static final long AUTO_LAUNCH_MS = 40_000;
     private static final long[] WAKE_SNAPSHOTS = {2_000, 10_000, 30_000, 90_000};
 
     /**

@@ -103,6 +103,8 @@ J'ai essayé deux façons de l'en empêcher, sans succès :
 
 La solution retenue est dans Free My TV. Au démarrage et à chaque réveil, Free My TV surveille l'écran toutes les 250 ms. Dès que fbxupdater a passé la main à Free TV, il remet l'accueil. Sur ma box, Free My TV revient 1,1 s après le lancement de Free TV, avant que celui-ci ait fini de s'afficher. On voit au plus un écran noir d'une seconde. Si on ouvre Free TV soi-même plus tard, on n'y touche pas.
 
+Un défaut est apparu à l'usage : après un réveil, fbxupdater n'est au premier plan que pendant moins de 100 ms avant de passer la main à Free TV, et la surveillance, qui regarde l'écran toutes les 250 ms, le rate de temps en temps. Free TV restait alors affiché, et la télé s'allumait sur Free TV. Désormais, pendant les 40 secondes qui suivent un réveil, tout Free TV au premier plan est renvoyé vers l'accueil, sans attendre d'avoir vu fbxupdater. Passé ce délai, l'ancienne règle s'applique, pour ne pas gêner quelqu'un qui ouvre Free TV exprès.
+
 ## Applis
 
 - **Netflix et Prime Video** sont déjà sur la box. J'ai fait `pm clear`, puis une mise à jour par le Play Store.
