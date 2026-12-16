@@ -143,6 +143,8 @@ Piège avec une LG : la Magic Remote passe par le Bluetooth, et n'envoie en infr
 
 Mettez ensuite le volume de la box au maximum pour ne pas atténuer le son : `adb shell media volume --stream 3 --set 15`.
 
+Ce réglage ne tient pas tout seul. Quand la télé ne répond plus en CEC, par exemple quand elle est éteinte, la télécommande envoie aussi Volume − à la box en Bluetooth. Le journal d'Android le montre : `adjustSuggestedStreamVolume(... dir:ADJUST_LOWER ...) from android/WindowManager`. Volume + bute à 15 alors que Volume − descend, donc le volume de la box ne fait que baisser au fil des jours. Le symptôme est trompeur : Jellyfin devient muet, alors que Free TV et CANAL+ gardent le son. Leur son Dolby part tel quel vers la télé sans passer par le volume de la box, alors que la box décode elle-même celui de Jellyfin (AAC). La garde Home Assistant (plus bas) remet la box à 15 chaque minute.
+
 Il existe aussi une variante réseau dans Free My TV, pour les télés LG (`lg_tv=<IP de la télé>`). Free My TV repère chaque cran de volume de la box, envoie le même cran à la télé par son API webOS, puis remet la box en place. Ça fonctionne, mais la barre de volume de la box s'affiche brièvement à chaque appui. Le message d'enregistrement webOS vient de [aiowebostv](https://github.com/home-assistant-libs/aiowebostv) (Home Assistant, Apache 2.0), avec le même repli non signé pour les télés de 2025 et plus, qui refusent l'ancienne signature (« blacklisted certificate »).
 
 ## Veille et TV OLED
@@ -173,6 +175,18 @@ adb -s <IP>:5555 shell cat /sdcard/freemytv-reveil.log
 ```
 
 Pour que la télé s'éteigne avec la box, il faut activer le HDMI-CEC sur la télé. Sur une LG récente : Paramètres, puis Tous les paramètres, puis Général, puis Appareils, puis Paramètres HDMI. Activez « SIMPLINK (HDMI-CEC) » et « Synchronisation de la mise sous tension automatique ». Chez Samsung, ça s'appelle Anynet+.
+
+Une des raisons pour lesquelles l'ordre CEC se perd : la box n'éteint la télé que si elle est la « source active ». Si c'est la télé qui s'allume en premier, elle réveille la box (`WAKE_REASON_HDMI`), mais la box ne devient pas source active, et en s'endormant elle laisse la télé allumée. Le journal affiche alors `onStandby no send <Standby> with mAutoTvOff=true wasActiveSource=false`.
+
+## Garde avec Home Assistant
+
+[`home-assistant/pop_garde.yaml`](home-assistant/pop_garde.yaml) est un package Home Assistant, en complément de Free My TV. Il passe par l'intégration « Android TV » (ADB) de la box et l'intégration de la télé (webOS pour une LG) :
+- chaque minute, il remet le volume de la box à 15 s'il a baissé ;
+- en secours, si la box est toujours en écran de veille au bout de 20 min (Free My TV la met normalement en veille avant, voir plus haut), il appuie sur la touche marche, jamais pendant une lecture, puis éteint la télé si elle est sur l'entrée de la box ;
+- si la télé reste 2 min sur l'entrée de la box alors que la box dort, il éteint la télé ;
+- après 20 min de pause, il met la box en veille.
+
+Un piège avec `androidtv.adb_command` : l'attribut `adb_response` garde l'ancienne réponse quand une commande n'affiche rien. La commande se termine donc toujours par `verif <heure>`, et la règle ignore toute réponse de plus de 60 s. Sans ça, une vieille réponse « veille » peut éteindre la télé en plein film.
 
 ## À savoir
 

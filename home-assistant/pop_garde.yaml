@@ -1,0 +1,114 @@
+# Garde de la Freebox Player Pop et de la télé, pour Home Assistant (dossier packages).
+#
+# Pré-requis :
+# - intégration « Android TV » (ADB) sur la Pop, renommée media_player.pop
+#   (off ou unavailable = box en veille ; idle, playing, paused = box allumée) ;
+# - la télé dans Home Assistant, renommée media_player.tv (ici une LG, intégration webOS) ;
+# - remplacez 'Freebox Playe' et 'HDMI 2' par les noms d'entrée de la Pop sur votre télé.
+#
+# 1. Volume de la box remis à 15/15 dès qu'il a baissé et, en secours, veille de la box (touche marche) après
+#    20 min d'écran de veille, sauf pendant une lecture. La télé est éteinte si elle est sur l'entrée de la Pop.
+# 2. Télé allumée sur l'entrée de la Pop alors que la Pop dort (« pas de signal ») : télé éteinte après 2 min.
+# 3. Vidéo en pause depuis 20 min : veille de la box.
+
+automation:
+  - id: pop_garde_volume
+    alias: "Pop : volume à 15/15 et veille après l'écran de veille"
+    mode: single
+    max_exceeded: silent
+    # Chaque minute, la box vérifie elle-même (l'attribut volume_level de l'intégration n'est pas fiable) :
+    # - volume sous 15 -> remis à 15 (la barre de volume s'affiche un instant) ;
+    # - en secours, écran de veille (Dreaming) depuis 20 min -> touche power, comme la télécommande. Free My TV
+    #   met normalement la box en veille avant (heure 2 min puis écran noir 15 min). Début noté dans /data/local/tmp/reve.
+    #   Jamais pendant une lecture (musique castée sur la Pop avec l'écran de veille : state=3 = PLAYING).
+    triggers:
+      - trigger: state
+        entity_id: media_player.pop
+        from: [ "off", "unavailable", "unknown" ]
+      - trigger: time_pattern
+        minutes: "/1"
+    conditions:
+      - condition: template
+        value_template: "{{ states('media_player.pop') not in ['off', 'unavailable', 'unknown'] }}"
+    actions:
+      - action: androidtv.adb_command
+        target:
+          entity_id: media_player.pop
+        data:
+          command: >-
+            v=$(dumpsys audio | grep -A5 'STREAM_MUSIC:' | grep -o 'streamVolume:[0-9]*' | cut -d: -f2);
+            if [ "${v:-15}" -lt 15 ]; then media volume --stream 3 --set 15 >/dev/null; echo "volume $v"; fi;
+            f=/data/local/tmp/reve;
+            if dumpsys power | grep -q 'mWakefulness=Dreaming' && ! dumpsys media_session | grep -q 'state=3,'; then
+            [ -f $f ] || date +%s > $f;
+            if [ $(( $(date +%s) - $(cat $f) )) -ge 1200 ]; then rm -f $f; input keyevent KEYCODE_POWER; echo veille; fi;
+            else rm -f $f; fi; echo "verif $(date +%s)"
+      - delay: "00:00:02"
+      - if:
+          - condition: template
+            # La réponse se termine toujours par « verif <heure> » : elle est neuve à chaque passage (l'attribut garde
+            # sinon l'ancienne réponse, et la télé serait éteinte à tort).
+            value_template: >
+              {% set r = state_attr('media_player.pop', 'adb_response') or '' %}
+              {% set t = r.split('verif')[-1] | trim | int(0) %}
+              {{ 'veille' in r.split() and (now().timestamp() - t) | abs < 60 }}
+        then:
+          - action: logbook.log
+            data:
+              name: "Garde Pop"
+              message: "box mise en veille après 20 min d'écran de veille"
+              entity_id: media_player.pop
+          - if:
+              - condition: template
+                value_template: >
+                  {{ states('media_player.tv') not in ['off', 'unavailable', 'unknown']
+                     and state_attr('media_player.tv', 'source') in ['Freebox Playe', 'HDMI 2'] }}
+            then:
+              - delay: "00:00:08"
+              - condition: template
+                value_template: >
+                  {{ states('media_player.tv') not in ['off', 'unavailable', 'unknown']
+                     and states('media_player.pop') in ['off', 'unavailable'] }}
+              - action: media_player.turn_off
+                target:
+                  entity_id: media_player.tv
+
+  - id: pop_garde_tv_sans_signal
+    alias: "Pop : éteindre la TV allumée sur la Pop endormie"
+    mode: single
+    triggers:
+      - trigger: template
+        value_template: >
+          {{ states('media_player.tv') not in ['off', 'unavailable', 'unknown']
+             and state_attr('media_player.tv', 'source') in ['Freebox Playe', 'HDMI 2']
+             and states('media_player.pop') in ['off', 'unavailable', 'unknown'] }}
+        for: "00:02:00"
+    actions:
+      - action: media_player.turn_off
+        target:
+          entity_id: media_player.tv
+      - action: logbook.log
+        data:
+          name: "Garde Pop"
+          message: "TV éteinte : allumée sur l'entrée de la Pop alors que la Pop dormait (pas de signal)"
+          entity_id: media_player.tv
+
+  - id: pop_garde_pause_oubliee
+    alias: "Pop : veille après 20 min de pause"
+    mode: single
+    triggers:
+      - trigger: state
+        entity_id: media_player.pop
+        to: paused
+        for: "00:20:00"
+    actions:
+      - action: androidtv.adb_command
+        target:
+          entity_id: media_player.pop
+        data:
+          command: "input keyevent KEYCODE_POWER"
+      - action: logbook.log
+        data:
+          name: "Garde Pop"
+          message: "box mise en veille après 20 min de pause"
+          entity_id: media_player.pop
