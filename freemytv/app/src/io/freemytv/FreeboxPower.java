@@ -125,8 +125,17 @@ final class FreeboxPower {
                 String state = adb.shell("dumpsys power | grep -m1 mWakefulness=");
                 if (state.contains("Awake") || state.contains("Dreaming")) {
                     turnOffTv(app);
-                    adb.shell("input keyevent KEYCODE_POWER");
-                    AppLog.w("standby after the screensaver");
+                    // Turning the TV off takes up to a minute, and the box usually follows it into standby by
+                    // HDMI-CEC ("Going to sleep due to hdmi"). A power key press on a sleeping box wakes it up, and
+                    // it then turns the TV back on: give the CEC standby a few seconds, then check again.
+                    Thread.sleep(5_000);
+                    state = adb.shell("dumpsys power | grep -m1 mWakefulness=");
+                    if (state.contains("Awake") || state.contains("Dreaming")) {
+                        adb.shell("input keyevent KEYCODE_POWER");
+                        AppLog.w("standby after the screensaver");
+                    } else {
+                        AppLog.w("standby: the box already followed the TV (" + state.trim() + ")");
+                    }
                 }
             } catch (Exception e) {
                 AppLog.w("standby failed: " + e);
