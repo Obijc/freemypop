@@ -8,13 +8,15 @@ import android.os.SystemClock;
  * is paused or when nothing plays at all): the system then never starts the screensaver.
  *
  * Every 30 seconds, through the TV's own ADB: if the screen is on, nobody has touched the remote for
- * Config.IDLE_HOME_MIN minutes and no app is playing sound or video, the home screen comes back. It doesn't ask for
+ * Config.IDLE_HOME_MIN minutes and no app has played sound or video for as long, the home screen comes back. It doesn't ask for
  * the screen to stay on, so the usual chain follows: screensaver after the system's timeout, then standby.
  */
 final class IdleGuard {
     private IdleGuard() {}
 
     private static boolean started;
+    /** uptimeMillis of the last check that saw sound or video playing (0 before the first check). */
+    private static long lastPlayingAt;
 
     static synchronized void start(Context c) {
         if (started || Config.IDLE_HOME_MIN <= 0) return;
@@ -50,10 +52,16 @@ final class IdleGuard {
         String top = adb.shell("dumpsys activity activities | grep -m1 mResumedActivity").trim();
         String audio = adb.shell("dumpsys audio | grep -- '-- state:started --' | grep -v SONIFICATION");
         String session = adb.shell("dumpsys media_session | grep -m1 -o 'state=PlaybackState {state=[0-9]*'").trim();
-        boolean playing = audio.contains("state:started");
-        boolean due = idle >= Config.IDLE_HOME_MIN * 60_000L && !top.contains("io.freemytv") && !playing;
-        trace(adb, "idle " + idle / 1000 + " s, " + top.replaceAll(".* u0 ", "") + ", sound " + playing + ", " + session
-                + (due ? " -> home" : ""));
+        boolean playing = audio.contains("state:started") || session.endsWith("{state=3");
+        long now = SystemClock.uptimeMillis();
+        if (playing || lastPlayingAt == 0) lastPlayingAt = now;
+        // Nobody touches the remote while watching: at the end of an episode the remote has been idle for the whole
+        // episode, but the "next episode" screen must still get its minutes. So the quiet time counts from the last
+        // key press and from the last moment something played, whichever is later.
+        long quiet = Math.min(idle, now - lastPlayingAt);
+        boolean due = quiet >= Config.IDLE_HOME_MIN * 60_000L && !top.contains("io.freemytv") && !playing;
+        trace(adb, "idle " + idle / 1000 + " s, quiet " + quiet / 1000 + " s, " + top.replaceAll(".* u0 ", "")
+                + ", sound " + playing + ", " + session + (due ? " -> home" : ""));
         if (!due) return;
         adb.shell("am start -a android.intent.action.MAIN -c android.intent.category.HOME");
         AppLog.w("idle for " + idle / 60_000 + " min, nothing playing: back to the home screen");
