@@ -47,6 +47,7 @@ final class FreeboxPower {
             long start = SystemClock.uptimeMillis(), seenAt = -1;
             int snap = 0;
             long lastHome = -10_000;
+            boolean userActed = false;
             try (Adb adb = Adb.connect(app, 10_000, null)) {
                 while (SystemClock.uptimeMillis() - start < 5 * 60_000) {
                     long age = SystemClock.uptimeMillis() - start;
@@ -55,17 +56,23 @@ final class FreeboxPower {
                     }
                     String top = adb.shell("dumpsys activity activities | grep -m1 mResumedActivity");
                     long now = SystemClock.uptimeMillis();
-                    if (age < AUTO_LAUNCH_MS && top.contains(FREE_TV)) {
+                    if (age < AUTO_LAUNCH_MS && top.contains(FREE_TV) && !userActed) {
                         // Right after a wake-up Free TV opens by itself, and fbxupdater, which launches it, is on screen
-                        // for less than 100 ms: polling can miss it. Nobody opens Free TV by hand this fast, so bounce it.
-                        if (now - lastHome > 2_500) {
+                        // for less than 100 ms: polling can miss it. But someone may also open it by hand within
+                        // seconds (tile, or the remote's Free TV key): once a key was pressed after the wake-up, leave
+                        // Free TV alone. The automatic launch comes with no key press.
+                        long keyAgo = lastKeyAgoMs(adb.shell("dumpsys power | grep -m1 mLastUserActivityTime="));
+                        if (keyAgo >= 0 && age - keyAgo > 2_000) {
+                            userActed = true;
+                            AppLog.w("Free TV opened by hand after the wake-up: left alone");
+                        } else if (now - lastHome > 2_500) {
                             adb.shell("am start -a android.intent.action.MAIN -c android.intent.category.HOME");
                             lastHome = now;
                             AppLog.w("back to Free My TV: Free TV opened by itself after the wake-up");
                         }
                     } else if (top.contains(UPDATER)) {
                         seenAt = now;
-                    } else if (seenAt >= 0 && now - seenAt < 60_000 && top.contains(FREE_TV)) {
+                    } else if (seenAt >= 0 && now - seenAt < 60_000 && top.contains(FREE_TV) && !userActed) {
                         adb.shell("am start -a android.intent.action.MAIN -c android.intent.category.HOME");
                         AppLog.w("back to Free My TV after fbxupdater");
                         return;
@@ -82,7 +89,14 @@ final class FreeboxPower {
         }, "free-updater-watch").start();
     }
 
-    /** For this long after a wake-up, Free TV in front is always its own automatic launch. */
+    /** Milliseconds since the last remote key, from "mLastUserActivityTime=3712638 (370849 ms ago)"; -1 if unknown. */
+    private static long lastKeyAgoMs(String power) {
+        int a = power.indexOf('('), b = power.indexOf(" ms ago");
+        if (a < 0 || b < a) return -1;
+        try { return Long.parseLong(power.substring(a + 1, b).trim()); } catch (NumberFormatException e) { return -1; }
+    }
+
+    /** For this long after a wake-up, Free TV in front without any key press is its own automatic launch. */
     private static final long AUTO_LAUNCH_MS = 40_000;
     private static final long[] WAKE_SNAPSHOTS = {2_000, 10_000, 30_000, 90_000};
 
