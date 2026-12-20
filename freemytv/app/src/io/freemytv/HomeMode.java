@@ -75,8 +75,9 @@ final class HomeMode {
         // Freebox Player Pop: partner apps that fbxupdater puts back at every boot. Turned off (not uninstalled), so
         // fbxupdater finds them present and stops reinstalling, while it keeps delivering the firmware updates.
         "com.apple.atve.androidtv.appletv", "com.cbs.ca", "com.disney.disneyplus",    // Apple TV, Paramount+, Disney+
-        "com.wbd.stream", "fr.francetv.pluzz", "fr.francetv.zouzous",                 // HBO Max, france.tv, Zouzous
-        "fr.m6.m6replay.free", "fr.tf1.mytf1.free", "com.nextinteractive.rmcbfmplay.tv.free", // M6+, TF1+, RMC BFM Play
+        // Not france.tv (fr.francetv.pluzz), TF1+ (fr.tf1.mytf1.free), M6+ (fr.m6.m6replay.free) nor RMC BFM Play
+        // (com.nextinteractive.rmcbfmplay.tv.free): Free TV opens them for the replay of those channels.
+        "com.wbd.stream", "fr.francetv.zouzous",                                      // HBO Max, Zouzous
         "fr.free.aktu", "fr.freebox.disneypluslauncher", "fr.freebox.fbxstats",       // L'Aktu, Disney+ tile, telemetry
         "fr.free.cine", "fr.freebox.cine", "com.google.android.youtube.tv",           // Free Ciné, YouTube with ads
     };

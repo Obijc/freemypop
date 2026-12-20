@@ -28,8 +28,19 @@ while read -r p; do
   fi
 done < scripts/leurres.txt
 
-# 3. Applis système de Free livrées par fbxupdater : désactivées (un retrait les ferait revenir)
-for p in fr.tf1.mytf1.free fr.freebox.disneypluslauncher fr.freebox.fbxstats; do
+# 2 bis. Applis de replay : Free TV les ouvre pour le replay de France 2, TF1, M6, RMC... Gardées actives.
+#        Un ancien passage a pu les remplacer par un leurre (versionCode 2147483647) : on le retire, et fbxupdater
+#        réinstalle la vraie appli à son prochain passage (ou la version de /system/app revient tout de suite).
+for p in fr.francetv.pluzz fr.tf1.mytf1.free fr.m6.m6replay.free com.nextinteractive.rmcbfmplay.tv.free; do
+  if A shell "dumpsys package $p | grep -m1 versionCode=" | grep -q 'versionCode=2147483647'; then
+    A shell "pm uninstall $p" >/dev/null 2>&1
+  fi
+  A shell "cmd package install-existing $p >/dev/null 2>&1; pm enable $p >/dev/null 2>&1"
+  echo "$p : $(A shell "dumpsys package $p | grep -m1 -o 'versionName=[^ ]*'" | tr -d '\r') (replay, gardé)"
+done
+# 3. Applis système de Free livrées par fbxupdater : désactivées (un retrait les ferait revenir).
+#    TF1+ (fr.tf1.mytf1.free) reste active : Free TV l'ouvre pour le replay de TF1.
+for p in fr.freebox.disneypluslauncher fr.freebox.fbxstats; do
   A shell "cmd package install-existing $p >/dev/null 2>&1; pm disable-user --user 0 $p"
 done
 

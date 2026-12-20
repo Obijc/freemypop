@@ -111,6 +111,7 @@ Un défaut est apparu à l'usage : après un réveil, fbxupdater n'est au premie
 - **YouTube** : [TizenTube Cobalt](https://github.com/reisxd/TizenTubeCobalt) (`cobalt-arm.apk`). C'est l'interface YouTube TV d'origine, sans pub, avec SponsorBlock, et elle gère plusieurs comptes.
 - **CANAL+** : voir la section suivante.
 - **Jellyfin** vient du Play Store.
+- **Replay de Free TV** : pour le replay de France 2, TF1, M6 ou RMC, Free TV ouvre les applis france.tv (`fr.francetv.pluzz`), TF1+ (`fr.tf1.mytf1.free`), M6+ (`fr.m6.m6replay.free`) et RMC BFM Play (`com.nextinteractive.rmcbfmplay.tv.free`). Si elles sont désactivées, le replay de ces chaînes ne s'ouvre pas, alors que celui de CANAL+, qui ouvre son appli, marche. Elles restent donc actives. Sur une box déjà nettoyée par une version précédente, relancez `./scripts/nettoyer.sh <IP>` : il retire leurs leurres et les réactive.
 
 ## CANAL+ : remplacer la version de Free
 

@@ -46,7 +46,8 @@ Si on remplace l'accueil Oqee sans relancer cette action, l'outil ne tourne plus
 
 | Paquet | Type | Traitement freemypop |
 |---|---|---|
-| com.apple.atve.androidtv.appletv, com.cbs.ca, com.disney.disneyplus, com.nextinteractive.rmcbfmplay.tv.free, com.wbd.stream, fr.francetv.pluzz, fr.free.aktu, fr.m6.m6replay.free | applis tierces | leurre |
-| fr.tf1.mytf1.free, fr.freebox.disneypluslauncher, fr.freebox.fbxstats | système | désactivé |
+| com.apple.atve.androidtv.appletv, com.cbs.ca, com.disney.disneyplus, com.wbd.stream, fr.free.aktu | applis tierces | leurre |
+| fr.freebox.disneypluslauncher, fr.freebox.fbxstats | système | désactivé |
+| fr.francetv.pluzz, fr.tf1.mytf1.free, fr.m6.m6replay.free, com.nextinteractive.rmcbfmplay.tv.free | replay (france.tv, TF1+, M6+, RMC BFM Play) | gardé : Free TV les ouvre pour le replay de ces chaînes |
 | com.canal.android.canal | appli tierce | gardé : version générique installée par-dessus |
 | net.oqee.androidtv, net.oqee.launcher, fr.freebox.fbxservices, fr.freebox.fbx8am.externalauth, fr.freebox.fbx8lc.canalsubscriptionservice, fr.freebox.fbx8lc.fbxdiags | système Free | gardé, mis à jour par Free |
