@@ -41,6 +41,7 @@ LON="$(number longitude -74.0060)"
 ASSIST=false; [ "$(prop disable_assistant false)" = "true" ] && ASSIST=true
 CRYPTO=false; [ "$(prop show_crypto true)" = "true" ] && CRYPTO=true
 CLOCKSAVER=false; [ "$(prop screensaver photos)" = "clock" ] && CLOCKSAVER=true
+DVDSAVER=false; [ "$(prop screensaver photos)" = "dvd" ] && DVDSAVER=true
 LIGHTTILES=false; [ "$(prop tiles brand)" = "light" ] && LIGHTTILES=true
 GRAPHITETILES=false; [ "$(prop tiles brand)" = "graphite" ] && GRAPHITETILES=true
 
@@ -54,6 +55,7 @@ final class Config {
 
     static final String TMDB_KEY = "$(prop tmdb_key '')";
     static final boolean CLOCK_SAVER = $CLOCKSAVER;
+    static final boolean DVD_SAVER = $DVDSAVER;
     static final boolean LIGHT_TILES = $LIGHTTILES;
     static final boolean GRAPHITE_TILES = $GRAPHITETILES;
     static final boolean TOP_SHELF = $( [ "$(prop layout cards)" = "topshelf" ] && echo true || echo false );

@@ -9,6 +9,8 @@ import android.service.dreams.DreamService;
  */
 public class Screensaver extends DreamService {
     private DreamView view;
+    /** screensaver=dvd: the bouncing DVD logo instead of the clock (no clock, no black screen). */
+    private DvdView dvd;
     /** sleep_after_saver (minutes, counted from the black screen when clock_minutes is set): then the box goes to standby the way its remote does (FreeboxPower). */
     private final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable standby = () -> FreeboxPower.standby(this);
@@ -28,6 +30,11 @@ public class Screensaver extends DreamService {
         setInteractive(false);
         setFullscreen(true);
         setScreenBright(true);
+        if (Config.DVD_SAVER) {
+            dvd = new DvdView(this);
+            setContentView(dvd);
+            return;
+        }
         view = new DreamView(this);
         setContentView(view);
     }
@@ -35,7 +42,10 @@ public class Screensaver extends DreamService {
     @Override public void onDreamingStarted() {
         super.onDreamingStarted();
         if (view != null) view.start();
-        if (Config.CLOCK_MINUTES > 0) {
+        if (dvd != null) {
+            dvd.start();
+            if (Config.SLEEP_AFTER_SAVER_MIN > 0) handler.postDelayed(standby, Config.SLEEP_AFTER_SAVER_MIN * 60_000L);
+        } else if (Config.CLOCK_MINUTES > 0) {
             handler.postDelayed(black, Config.CLOCK_MINUTES * 60_000L);
         } else if (Config.SLEEP_AFTER_SAVER_MIN > 0) {
             handler.postDelayed(standby, Config.SLEEP_AFTER_SAVER_MIN * 60_000L);
@@ -46,6 +56,7 @@ public class Screensaver extends DreamService {
         handler.removeCallbacks(black);
         handler.removeCallbacks(standby);
         if (view != null) view.stop();
+        if (dvd != null) dvd.stop();
         super.onDreamingStopped();
     }
 
@@ -53,6 +64,7 @@ public class Screensaver extends DreamService {
         handler.removeCallbacks(black);
         handler.removeCallbacks(standby);
         if (view != null) view.stop();
+        if (dvd != null) dvd.stop();
         super.onDetachedFromWindow();
     }
 }

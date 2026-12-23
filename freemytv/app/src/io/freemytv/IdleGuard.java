@@ -8,8 +8,8 @@ import android.os.SystemClock;
  * is paused or when nothing plays at all): the system then never starts the screensaver.
  *
  * Every 30 seconds, through the TV's own ADB: if the screen is on, nobody has touched the remote for
- * Config.IDLE_HOME_MIN minutes and no app has played sound or video for as long, the home screen comes back. It doesn't ask for
- * the screen to stay on, so the usual chain follows: screensaver after the system's timeout, then standby.
+ * Config.IDLE_HOME_MIN minutes and no app has played sound or video for as long, the screensaver starts over the app (or,
+ * if the box refuses, the home screen comes back and the system's timeout starts it). Then the usual chain: standby.
  */
 final class IdleGuard {
     private IdleGuard() {}
@@ -61,8 +61,17 @@ final class IdleGuard {
         long quiet = Math.min(idle, now - lastPlayingAt);
         boolean due = quiet >= Config.IDLE_HOME_MIN * 60_000L && !top.contains("io.freemytv") && !playing;
         trace(adb, "idle " + idle / 1000 + " s, quiet " + quiet / 1000 + " s, " + top.replaceAll(".* u0 ", "")
-                + ", sound " + playing + ", " + session + (due ? " -> home" : ""));
+                + ", sound " + playing + ", " + session + (due ? " -> screensaver" : ""));
         if (!due) return;
+        // Start the screensaver right over the app (SystemUI's Somnambulator asks the system to dream now): a key then
+        // brings back the very same screen, a paused video included. If the box doesn't start it, back to the home
+        // screen, where the system's own timeout starts it.
+        adb.shell("am start -n com.android.systemui/.Somnambulator");
+        Thread.sleep(3_000);
+        if (adb.shell("dumpsys power | grep -m1 mWakefulness=").contains("Dreaming")) {
+            AppLog.w("idle for " + idle / 60_000 + " min, nothing playing: screensaver over " + top.replaceAll(".* u0 ", ""));
+            return;
+        }
         adb.shell("am start -a android.intent.action.MAIN -c android.intent.category.HOME");
         AppLog.w("idle for " + idle / 60_000 + " min, nothing playing: back to the home screen");
     }

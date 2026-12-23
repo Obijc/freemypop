@@ -68,7 +68,7 @@ adb install -r FreeMyTV.apk
 
 Sur la télé, ouvrez Free My TV, puis Écran d'accueil, puis Free My TV, et acceptez la demande de débogage. L'appli passe par l'ADB de la box elle-même, c'est ce qui lui permet de couper des applis, de lancer fbxupdater et de mettre la box en veille.
 
-Ce que j'utilise dans `config.properties` : `language=fr`, `theme=dark`, `layout=topshelf`, `tiles=graphite`, `screensaver=clock`, `clock_minutes=2`, `sleep_after_saver=15` et `idle_home=5` (voir Veille et TV OLED).
+Ce que j'utilise dans `config.properties` : `language=fr`, `theme=dark`, `layout=topshelf`, `tiles=graphite`, `screensaver=dvd`, `sleep_after_saver=10` et `idle_home=3` (voir Veille et TV OLED).
 
 ### Les logos
 
@@ -152,16 +152,17 @@ Il existe aussi une variante réseau dans Free My TV, pour les télés LG (`lg_t
 
 Ce que fait la box, une fois réglée :
 
-1. Au bout d'1 min 30 sans touche, l'écran de veille affiche l'heure sur fond noir (`screensaver=clock`).
-2. 2 minutes plus tard (`clock_minutes=2`), l'heure disparaît et l'écran reste noir. Sur un OLED, un pixel noir est éteint : la dalle ne s'use pas, et le signal HDMI reste actif, donc la box ne s'endort pas et se réveille instantanément.
-3. 15 minutes plus tard (`sleep_after_saver=15`), Free My TV appuie lui-même sur le bouton marche. La box se met en veille, et la télé s'éteint avec elle par le HDMI-CEC.
-4. Un appui sur la télécommande rallume la télé et la box.
+1. Au bout de 3 minutes sans touche et sans lecture, sur l'accueil comme dans n'importe quelle appli, l'écran de veille affiche le logo DVD des lecteurs de salon (`screensaver=dvd`). Il rebondit sur les quatre bords et change de couleur à chaque rebond. Tout le reste est noir : sur un OLED, un pixel noir est éteint, donc la dalle ne s'use pas. Le logo qui bouge montre aussi d'un coup d'œil que la télé est allumée, alors qu'un écran noir ne permet pas de distinguer une télé en veille d'une télé éteinte.
+2. 10 minutes plus tard (`sleep_after_saver=10`), Free My TV éteint la télé et met la box en veille par le bouton marche.
+3. Un appui sur la télécommande rallume la télé et la box, et une touche pendant le logo ramène l'écran où on en était.
+
+Variante : `screensaver=clock` affiche l'heure sur fond noir, puis un écran noir après `clock_minutes`.
 
 **Pourquoi le bouton marche et pas la veille d'Android.** Si c'est Android qui endort la box (réglage `sleep_timeout`), la télécommande ne la réveille plus, et il faut la débrancher. La télécommande ne sait réveiller la box que si elle a été mise en veille par le bouton marche. J'ai donc coupé la veille automatique d'Android, y compris la veille forcée après 4 h qui a le même défaut.
 
-`./scripts/oled.sh <IP>` règle ces délais : l'écran de veille après 1 min 30, la veille automatique d'Android coupée.
+`./scripts/oled.sh <IP>` règle ces délais : l'écran de veille après 3 min, la veille automatique d'Android coupée.
 
-**Applis qui gardent l'écran allumé.** Jellyfin, par exemple, demande à Android de ne pas éteindre l'écran, même quand la lecture est en pause ou qu'on n'a rien lancé. Dans ce cas l'écran de veille ne démarre jamais, et un menu fixe reste affiché des heures sur la dalle. Avec `idle_home=5`, Free My TV vérifie toutes les 30 secondes : si personne n'a touché la télécommande depuis 5 minutes et qu'aucune appli n'a lu de son ni de vidéo depuis 5 minutes, il remet l'accueil. L'écran de veille puis la veille suivent leur cours normal. Une lecture en cours n'est pas interrompue : le test regarde ce qui joue réellement, pas seulement l'inactivité. Et l'écran « épisode suivant » qui suit une lecture a lui aussi droit à ses 5 minutes. Dans une première version, la garde ne comptait que le temps depuis le dernier appui sur la télécommande. Comme personne n'y touche pendant un épisode, elle renvoyait à l'accueil dès la fin de l'épisode, et on aurait dit que Jellyfin avait planté.
+**Applis qui gardent l'écran allumé.** Jellyfin, par exemple, demande à Android de ne pas éteindre l'écran, même quand la lecture est en pause ou qu'on n'a rien lancé. Dans ce cas l'écran de veille ne démarre jamais, et un menu fixe reste affiché des heures sur la dalle. Avec `idle_home=3`, Free My TV vérifie toutes les 30 secondes : si personne n'a touché la télécommande depuis 3 minutes et qu'aucune appli n'a lu de son ni de vidéo depuis 3 minutes, il lance l'écran de veille par-dessus l'appli (`am start -n com.android.systemui/.Somnambulator`). Une touche ramène exactement le même écran, vidéo en pause comprise. Si la box refuse, il remet l'accueil, et l'écran de veille démarre au délai normal. La veille suit ensuite son cours. Une lecture en cours n'est pas interrompue : le test regarde ce qui joue réellement, pas seulement l'inactivité. Et l'écran « épisode suivant » qui suit une lecture a lui aussi droit à ses 3 minutes. Dans une première version, la garde ne comptait que le temps depuis le dernier appui sur la télécommande. Comme personne n'y touche pendant un épisode, elle renvoyait à l'accueil dès la fin de l'épisode, et on aurait dit que Jellyfin avait planté.
 
 Pour comprendre ensuite pourquoi la veille ne s'est pas déclenchée, la garde note chaque vérification (inactivité, appli au premier plan, son en cours, état de la session média) dans `/sdcard/freemytv-veille.log`. Le fichier garde les 300 dernières lignes.
 
