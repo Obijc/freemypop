@@ -10,10 +10,11 @@ import android.view.accessibility.AccessibilityEvent;
  */
 public class RemoteKeyService extends AccessibilityService {
     @Override protected boolean onKeyEvent(KeyEvent event) {
-        return RemoteKeys.onKey(this, event);
+        return DvdOverlay.onKey(event) || RemoteKeys.onKey(this, event);
     }
 
     @Override protected void onServiceConnected() {
+        DvdOverlay.attach(this);
         IdleGuard.start(this);
     }
 
