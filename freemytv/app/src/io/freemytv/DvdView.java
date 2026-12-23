@@ -4,16 +4,16 @@ import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
 import android.graphics.PorterDuffXfermode;
 import android.graphics.RectF;
-import android.graphics.Typeface;
 import android.view.Choreographer;
 import android.view.View;
 
 /**
- * The screensaver of the DVD players: the "DVD VIDEO" logo drifts across a black screen, bounces off the four edges
+ * The screensaver of the DVD players: the DVD logo drifts across a black screen, bounces off the four edges
  * and changes color at every bounce. Everything else is black, so an OLED panel only lights the logo's pixels, and the
  * moving logo shows at a glance that the TV is on (in standby, the screen is off).
  *
@@ -22,9 +22,10 @@ import android.view.View;
 final class DvdView extends View implements Choreographer.FrameCallback {
     /** Speed in pixels per second of a 1920-wide screen (scaled to the real width). */
     private static final float SPEED = 150f;
+    /** About 30 frames a second: smooth enough for a slow drift, half the work of 60. */
+    private static final long FRAME_NS = 30_000_000L;
     private static final int[] COLORS = {
         0xFFFF3B30, 0xFFFF9500, 0xFFFFCC00, 0xFF34C759, 0xFF00C7BE, 0xFF0A84FF, 0xFF5E5CE6, 0xFFBF5AF2, 0xFFFF2D55,
-        0xFFFFFFFF,
     };
 
     private final Paint tint = new Paint(Paint.FILTER_BITMAP_FLAG);
@@ -56,7 +57,7 @@ final class DvdView extends View implements Choreographer.FrameCallback {
     @Override protected void onSizeChanged(int w, int h, int oldw, int oldh) {
         if (w <= 0 || h <= 0) return;
         if (logo != null) logo.recycle();
-        logo = drawLogo(Math.round(w * 0.17f));
+        logo = drawLogo(Math.round(w * 0.2f));
         float speed = SPEED * w / 1920f;
         // Start somewhere random, heading diagonally, so it doesn't always take the same path
         x = (float) Math.random() * (w - logo.getWidth());
@@ -67,9 +68,13 @@ final class DvdView extends View implements Choreographer.FrameCallback {
 
     @Override public void doFrame(long frameTimeNanos) {
         if (!running) return;
-        if (lastFrame != 0 && logo != null) step(Math.min(0.1f, (frameTimeNanos - lastFrame) / 1e9f));
-        lastFrame = frameTimeNanos;
-        invalidate();
+        if (lastFrame == 0) {
+            lastFrame = frameTimeNanos;
+        } else if (frameTimeNanos - lastFrame >= FRAME_NS && logo != null) {
+            step(Math.min(0.1f, (frameTimeNanos - lastFrame) / 1e9f));
+            lastFrame = frameTimeNanos;
+            invalidate();
+        }
         Choreographer.getInstance().postFrameCallback(this);
     }
 
@@ -97,43 +102,60 @@ final class DvdView extends View implements Choreographer.FrameCallback {
         super.onDetachedFromWindow();
     }
 
-    /** The logo as a white mask, w pixels wide: "DVD" in heavy slanted letters over a flat disc reading "VIDEO". */
+    /**
+     * The logo as a white mask, w pixels wide, as on the DVD players: "DVD" in heavy letters leaning forward, over a
+     * flat disc with its hole. Drawn with paths (no font, no image file), on a 480 x 190 grid, then scaled.
+     */
     private static Bitmap drawLogo(int w) {
-        int h = Math.round(w * 0.56f);
-        Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        final float gw = 480f, gh = 190f, s = w / gw;
+        Bitmap b = Bitmap.createBitmap(w, Math.round(gh * s), Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(b);
+        c.scale(s, s);
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         p.setColor(0xFFFFFFFF);
-        p.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD_ITALIC));
-        p.setFakeBoldText(true);
-        p.setTextSkewX(-0.22f);
-        p.setTextAlign(Paint.Align.CENTER);
 
-        // "DVD", as wide as the logo
-        p.setTextSize(h);
-        float textW = p.measureText("DVD");
-        p.setTextSize(h * (w * 0.96f) / textW);
-        p.setTextScaleX(1f);
-        Paint.FontMetrics fm = p.getFontMetrics();
-        float dvdH = h * 0.62f;
-        // fit the capital height in the top 62%
-        float capH = -fm.ascent * 0.72f;
-        if (capH > dvdH) p.setTextSize(p.getTextSize() * dvdH / capH);
-        c.drawText("DVD", w / 2f, dvdH, p);
+        // The letters, drawn upright on a 0..120 height, then slanted: the tops lean right
+        c.save();
+        c.translate(22, 6);
+        c.skew(-0.24f, 0);
+        c.translate(30, 0);
+        c.drawPath(letterD(0), p);
+        Path v = new Path();
+        v.moveTo(128, 0);
+        v.lineTo(178, 0);
+        v.lineTo(207, 74);
+        v.lineTo(254, 0);
+        v.lineTo(304, 0);
+        v.lineTo(222, 120);
+        v.lineTo(196, 120);
+        v.close();
+        c.drawPath(v, p);
+        c.drawPath(letterD(282), p);
+        c.restore();
 
-        // The disc, with "VIDEO" cut out of it
-        RectF disc = new RectF(w * 0.08f, h * 0.70f, w * 0.92f, h * 0.98f);
-        Paint d = new Paint(Paint.ANTI_ALIAS_FLAG);
-        d.setColor(0xFFFFFFFF);
-        c.drawOval(disc, d);
+        // The disc: a flat ellipse under the letters, with the hole cut out
+        RectF disc = new RectF(18, 140, 462, 186);
+        c.drawOval(disc, p);
         Paint cut = new Paint(Paint.ANTI_ALIAS_FLAG);
         cut.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.CLEAR));
-        cut.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
-        cut.setTextAlign(Paint.Align.CENTER);
-        cut.setTextSize(disc.height() * 0.62f);
-        cut.setLetterSpacing(0.25f);
-        Paint.FontMetrics cm = cut.getFontMetrics();
-        c.drawText("VIDEO", disc.centerX(), disc.centerY() - (cm.ascent + cm.descent) / 2f, cut);
+        c.drawOval(new RectF(203, 157, 277, 170), cut);
         return b;
+    }
+
+    /** A heavy "D", 150 wide and 120 tall, starting at x, with its counter cut out. */
+    private static Path letterD(float x) {
+        Path d = new Path();
+        d.setFillType(Path.FillType.EVEN_ODD);
+        d.moveTo(x, 0);
+        d.lineTo(x + 78, 0);
+        d.cubicTo(x + 150, 0, x + 150, 120, x + 78, 120);
+        d.lineTo(x, 120);
+        d.close();
+        d.moveTo(x + 42, 28);
+        d.lineTo(x + 76, 28);
+        d.cubicTo(x + 106, 28, x + 106, 92, x + 76, 92);
+        d.lineTo(x + 42, 92);
+        d.close();
+        return d;
     }
 }
