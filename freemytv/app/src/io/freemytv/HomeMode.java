@@ -85,6 +85,29 @@ final class HomeMode {
     /** The voice assistant, only with disable_assistant=true in config.properties (the mic button stops working). */
     static final String[] ASSISTANT = {"com.google.android.katniss", "com.android.hotwordenrollment.okgoogle"};
 
+    /**
+     * The apps Free TV opens for the replay of the public channels, TF1, M6 and RMC/BFM. Without them those replays do
+     * nothing at all. Earlier versions turned them off, and taking them out of DEBLOAT wasn't enough: the saved
+     * "disabled" list still had them, and every boot or app update turned them off again. So they are protected, taken
+     * out of that list, and turned back on at each check.
+     */
+    static final String[] REPLAY = {
+        "fr.francetv.pluzz", "fr.tf1.mytf1.free", "fr.m6.m6replay.free", "com.nextinteractive.rmcbfmplay.tv.free",
+    };
+
+    /** Never turned off, whatever a list says. */
+    private static boolean keep(String pkg) {
+        return PROTECTED.contains(pkg) || Arrays.asList(REPLAY).contains(pkg);
+    }
+
+    /** Turns the replay apps back on if something turned them off. */
+    private static void enableReplay(Adb adb) throws IOException {
+        Set<String> off = packages(adb, "-d");
+        for (String pkg : REPLAY) {
+            if (off.contains(pkg)) AppLog.w("replay app back on: " + adb.shell("pm enable " + pkg).trim());
+        }
+    }
+
     /** Never turned off, not even by mistake (picture, sound, inputs, remote, store). Checked before every disable. */
     private static final Set<String> PROTECTED = new HashSet<>(Arrays.asList(
         "com.tcl.ttvs", "com.tvos", "com.tcl.systemserver", "com.tcl.systemui.plugin", "com.tcl.tv", "com.tcl.tvinput",
@@ -260,12 +283,14 @@ final class HomeMode {
             save(c, started);
             List<String> targets = targets(home, dream, setupHome);
             Set<String> disabled = new HashSet<>(stringList(state(c), "disabled"));
+            disabled.removeAll(Arrays.asList(REPLAY));
+            enableReplay(adb);
             Set<String> present = packages(adb, "");
             int done = 0;
             for (String pkg : targets) {
                 done++;
                 busy(c, Ui.tr("Desligando apps (", "Turning off apps (") + done + "/" + targets.size() + ")…");
-                if (PROTECTED.contains(pkg) || !present.contains(pkg) || owners.contains(pkg)) continue;
+                if (keep(pkg) || !present.contains(pkg) || owners.contains(pkg)) continue;
                 String out = adb.shell("pm disable-user --user 0 " + pkg);
                 if (out.contains("disabled-user")) {
                     disabled.add(pkg);
@@ -426,8 +451,10 @@ final class HomeMode {
                     }
                 }
                 Set<String> disabled = new HashSet<>(stringList(s, "disabled"));
+                disabled.removeAll(Arrays.asList(REPLAY));
+                enableReplay(adb);
                 for (String pkg : sorted(wanted)) {
-                    if (PROTECTED.contains(pkg) || !present.contains(pkg) || owners.contains(pkg)) continue;
+                    if (keep(pkg) || !present.contains(pkg) || owners.contains(pkg)) continue;
                     if (disabledNow.contains(pkg)) {
                         disabled.add(pkg);
                         continue;
